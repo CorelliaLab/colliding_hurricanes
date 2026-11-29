@@ -15,7 +15,7 @@ When two hurricanes come close, they start to orbit each other: the **Fujiwhara 
 | `experiments/run_sweeps.mjs` | Outcome-map sweeps (`ratio`, `shear`, `Re`) using worker threads | → `experiments/results/outcome_*.json` |
 | `experiments/record.mjs` | Records spoofed frames (PPM) and true fields (float32) for the showcase runs | → `experiments/data/` (gitignored; regenerate) |
 | `experiments/run_pipeline.py` | Runs pipeline steps 3–5 on the recordings and scores them against the truth | → `results/pipeline.json`, `results/equations.json` |
-| `experiments/plot.py`, `experiments/numbers.py` | Every figure, and every number quoted in the paper | → `paper/figures/`, `paper/numbers.tex` |
+| `experiments/plot.py`, `experiments/paper_numbers.py` | Every figure, and every number quoted in the paper | → `paper/figures/`, `paper/numbers.tex` |
 | `experiments/make_video.py` | Project video built from the recorded frames | → `media/colliding-hurricanes.mp4` |
 | `pipeline/` | The deterministic pipeline: `posterize.py` → `flow.py` (Horn–Schunck) → `vortices.py` (vorticity, Okubo–Weiss, cores, tracks) → `sindy.py` (sparse regression) | numpy only. `pipeline/cli.py` runs it on any folder of real video frames. |
 | `hardware/` | `DESIGN.md`, `BUILD.md` (teacher guide), `bom.csv`, `cad/*.scad` + STL, `firmware/collider/collider.ino`, `make_diagrams.py`, `img/` | Not yet built |
@@ -50,7 +50,7 @@ Units: the domain is 2π on a side. Parameter names match the `DEFAULTS` object 
 - **The sim stays a single HTML file** with no dependencies and no build step. The physics stays in the DOM-free `engine` block so the harness can run it.
 - **Don't fork the physics.** Change the engine, then re-run the harness. Python never re-implements the solver.
 - **The pipeline stays deterministic**: no random numbers, fixed iteration counts, numpy only. The same frames must give the same output on any machine.
-- **Every figure comes from `experiments/plot.py` and every quoted number from `experiments/numbers.py`.** No hand-edited plots or numbers.
+- **Every figure comes from `experiments/plot.py` and every quoted number from `experiments/paper_numbers.py`.** No hand-edited plots or numbers.
 - **References:** every `\cite` resolves in `paper/refs.bib`, and every entry has a DOI or URL. Run `python3 paper/tools/check_refs.py` before committing paper changes. CI also runs `--online`.
 - **Honesty.** The sim is a flat, periodic 2D toy, and the bubble is not. The rig is unbuilt. Every rig-to-sim mapping is a hypothesis. Say so wherever it matters.
 - **Placeholders** for human-only information are marked `TODO(author)`, and unverified build details are marked `TODO(builder)`. Never invent names, affiliations, prices or measurements.

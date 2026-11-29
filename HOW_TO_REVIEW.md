@@ -18,7 +18,7 @@ This is a **perspective**, not a results paper. A useful review asks two questio
 
 ### A. Claims vs. evidence (highest value)
 
-Every number in the paper is a macro from `paper/numbers.tex`, which `experiments/numbers.py` writes. Check the macro against its source:
+Every number in the paper is a macro from `paper/numbers.tex`, which `experiments/paper_numbers.py` writes. Check the macro against its source:
 
 | Claim in paper | Source |
 | --- | --- |

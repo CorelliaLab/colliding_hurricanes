@@ -7,3 +7,4 @@ paper/*.out
 paper/*.bbl
 paper/*.blg
 .DS_Store
+paper/colliding-hurricanes.pdf

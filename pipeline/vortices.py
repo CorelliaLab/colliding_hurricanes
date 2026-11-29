@@ -51,21 +51,24 @@ def track_pair(core_lists, start, gate=np.inf):
     """Follow two cores through per-frame candidate lists.
 
     Each frame, A and B take the candidate pair (or single candidate) that minimises the
-    total squared jump from their previous positions. A candidate further than `gate`
-    from a core is ignored; a core with no candidate holds its last position.
+    total squared jump from their previous positions. A candidate further than the gate
+    from a core is ignored; a core with no candidate holds its last position, and its
+    gate widens by `gate` for every frame it stays unmatched.
     start: ((xA, yA), (xB, yB)). Returns arrays xA, yA, xB, yB, n, where n is the number
     of distinct cores matched this frame (1 when A and B share a candidate: merged).
     """
     A, B = np.array(start[0], float), np.array(start[1], float)
+    missA = missB = 0
     rows = []
     for cs in core_lists:
         pts = [np.array(c[:2], float) for c in cs]
         dA = [np.hypot(*(p - A)) for p in pts]
         dB = [np.hypot(*(p - B)) for p in pts]
+        gA, gB = gate * (1 + missA), gate * (1 + missB)  # a lost core's search radius grows
         best, choice = np.inf, (None, None)
         for i in range(len(pts)):
             for j in range(len(pts)):
-                ia, jb = dA[i] <= gate, dB[j] <= gate
+                ia, jb = dA[i] <= gA, dB[j] <= gB
                 if not (ia and jb):
                     continue
                 cost = dA[i] ** 2 + dB[j] ** 2 + (0 if i != j else 1e-9)
@@ -73,13 +76,17 @@ def track_pair(core_lists, start, gate=np.inf):
                     best, choice = cost, (i, j)
         i, j = choice
         if i is None:  # fall back to single matches within the gate
-            ia = int(np.argmin(dA)) if pts and min(dA) <= gate else None
-            jb = int(np.argmin(dB)) if pts and min(dB) <= gate else None
+            ia = int(np.argmin(dA)) if pts and min(dA) <= gA else None
+            jb = int(np.argmin(dB)) if pts and min(dB) <= gB else None
             i, j = ia, jb
         if i is not None:
-            A = pts[i]
+            A, missA = pts[i], 0
+        else:
+            missA += 1
         if j is not None:
-            B = pts[j]
+            B, missB = pts[j], 0
+        else:
+            missB += 1
         n = 0 if (i is None and j is None) else (1 if (i is None or j is None or i == j) else 2)
         rows.append((A[0], A[1], B[0], B[1], n))
     r = np.array(rows)

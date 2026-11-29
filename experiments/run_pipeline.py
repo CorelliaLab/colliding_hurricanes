@@ -99,7 +99,7 @@ def analyze(name, raw_every=4):
 
 def track(name):
     """Vortex cores from the camera-derived vorticity: smoothed over 3 frames and 3 px,
-    up to 6 candidates per frame, nearest-neighbour identity with a jump gate of d0 / 2."""
+    up to 6 candidates per frame, nearest-neighbour identity with a jump gate of one core radius."""
     run = Run(name)
     R, L = run.R, run.L
     h = L / R
@@ -114,10 +114,19 @@ def track(name):
     wrap = lambda a: np.mod(a, L)
     start = ((wrap(tr["xA"][0]), wrap(tr["yA"][0])), (wrap(tr["xB"][0]), wrap(tr["yB"][0])))
     d0 = run.meta["params"]["d0"]
-    xA, yA, xB, yB, n = vortices.track_pair(cands, start, gate=0.5 * d0)
+    xA, yA, xB, yB, n = vortices.track_pair(cands, start, gate=run.meta["params"]["a1"])
     txA, tyA = wrap(np.interp(t, tr["t"], tr["xA"])), wrap(np.interp(t, tr["t"], tr["yA"]))
     txB, tyB = wrap(np.interp(t, tr["t"], tr["xB"])), wrap(np.interp(t, tr["t"], tr["yB"]))
     tn = np.round(np.interp(t, tr["t"], tr["n"]))
+    # speed gain: least-squares slope of camera velocity on true velocity (1 = unbiased)
+    gains = []
+    for k in range(len(t)):
+        _, ua, va = run.field(k)
+        _, ub, vb = run.field(k + 1)
+        UT, VT = to_render(0.5 * (ua + ub), run.N, R), to_render(0.5 * (va + vb), run.N, R)
+        U, V = z["u"][k].astype(float), z["v"][k].astype(float)
+        sl = (slice(BORDER, -BORDER), slice(BORDER, -BORDER))
+        gains.append(float((U[sl] * UT[sl] + V[sl] * VT[sl]).sum() / (UT[sl] ** 2 + VT[sl] ** 2).sum()))
     both = (n >= 2) & (tn >= 2)
     pos_err = np.r_[np.hypot(xA - txA, yA - tyA)[both], np.hypot(xB - txB, yB - tyB)[both]]
     np.savez_compressed(run.dir / "out" / "tracks.npz", t=t, xA=xA, yA=yA, xB=xB, yB=yB, n=n,
@@ -127,6 +136,7 @@ def track(name):
         "core_pos_err_in_core_radii": float(np.median(pos_err) / run.meta["params"]["a1"]) if len(pos_err) else None,
         "frames_with_two_cores_est": int((n >= 2).sum()), "frames_with_two_cores_truth": int((tn >= 2).sum()),
         "outcome_est": classify_tracks(t, xA, yA, xB, yB, n, d0),
+        "speed_gain_median": float(np.median(gains)),
     }
 
 
@@ -147,6 +157,7 @@ def classify_tracks(t, xA, yA, xB, yB, n, d0):
 def orbit_law():
     """Step 5a: recover the orbit law d(theta)/dt = f(d) from camera tracks of the orbit family."""
     rows_est, rows_true = [], []
+    per_run = {"camera": [], "truth": []}  # (median d, mean orbit rate) per run
     for name in FAMILY:
         run = Run(name)
         z = np.load(run.dir / "out" / "tracks.npz")
@@ -156,12 +167,14 @@ def orbit_law():
         _, dth = sindy.smooth_derivative(t, th, window=9, order=2)
         _, dd = sindy.smooth_derivative(t, d, window=9, order=2)
         rows_est += list(zip(d[4:-4], dth[4:-4], dd[4:-4]))
+        per_run["camera"].append((float(np.median(d)), float(np.polyfit(t, th, 1)[0])))
         tr = run.truth_tracks()
         ok = tr["n"] >= 2
         tt, D, TH = tr["t"][ok], tr["d"][ok], tr["th"][ok]
         _, dT = sindy.smooth_derivative(tt, TH, window=9, order=2)
         _, dD = sindy.smooth_derivative(tt, D, window=9, order=2)
         rows_true += list(zip(D[4:-4], dT[4:-4], dD[4:-4]))
+        per_run["truth"].append((float(np.median(D)), float(np.polyfit(tt, TH, 1)[0])))
     res = {}
     G = Run(FAMILY[0]).meta["params"]
     gtot = G["G1"] * (1 + G["ratio"])
@@ -178,6 +191,11 @@ def orbit_law():
             "dd_dt_rms": float(np.sqrt(np.mean(dd ** 2))), "dd_dt_terms": sindy.fit_report(theta, dd, xi_d, names)["terms"],
             "d_range": [float(d.min()), float(d.max())],
         }
+        pr = np.array(per_run[label])
+        ok = pr[:, 1] > 0
+        pe, pc = np.polyfit(np.log(pr[ok, 0]), np.log(pr[ok, 1]), 1) if ok.sum() >= 2 else (np.nan, np.nan)
+        res[label]["per_run"] = {"runs": per_run[label], "exponent": float(pe), "prefactor": float(np.exp(pc)),
+                                 "runs_used": int(ok.sum())}
     res["theory"] = {"law": "dtheta/dt = (G1+G2) / (2 pi d^2)", "coefficient": gtot / (2 * np.pi), "exponent": -2}
     return res
 
@@ -236,7 +254,7 @@ def main(argv):
         summ[c].update(track(c))
         print(json.dumps(summ[c]), flush=True)
         pj.write_text(json.dumps(summ, indent=1))
-    eq = {"orbit_law": orbit_law(), "vorticity_equation": vorticity_equation()}
+    eq = {"orbit_law": orbit_law(), "vorticity_equation": {c: vorticity_equation(c) for c in ("orbit", "merger")}}
     (RES / "equations.json").write_text(json.dumps(eq, indent=1))
     print(json.dumps(eq, indent=1))
 

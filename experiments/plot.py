@@ -94,8 +94,6 @@ def fig_outcome_maps():
     axs[1].set_title("B. Background shear (equal pair, Re = 10⁴)")
     outcome_panel(axs[2], "Re", "Re", "Reynolds number Γ₁ / ν")
     axs[2].set_title("C. Viscosity (equal pair, no shear)")
-    axs[2].text(0.243, len(json.loads((RES / "outcome_Re.json").read_text())["cases"]) / 9 - 0.45,
-                "a/d₀ = 0.24\n(Meunier et al.)", fontsize=7, color=INK, va="top")
     handles = [Patch(fc=OUTC[k][0], hatch=OUTC[k][1], ec="white", label=f"{OUTC[k][2]}  {LABEL[k]}") for k in OUTC]
     fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.1), fontsize=8.5)
     save(fig, "fig_outcome_maps.png")
@@ -174,32 +172,23 @@ def fig_tracks():
 # ---------------------------------------------------------------- orbit law
 def fig_orbit_law():
     eq = json.loads((RES / "equations.json").read_text())["orbit_law"]
-    from pipeline import sindy
     fig, ax = plt.subplots(figsize=(5.4, 3.6))
-    for name, col, lab in [("truth", INK, "simulation tracker"), ("camera", S1, "camera pipeline")]:
-        pts = []
-        for f in ["fam_12", "fam_15", "fam_18", "fam_21"]:
-            run = Run(f)
-            if name == "truth":
-                tr = run.truth_tracks(); ok = tr["n"] >= 2
-                t, d, th = tr["t"][ok], tr["d"][ok], tr["th"][ok]
-            else:
-                z = np.load(run.dir / "out" / "tracks.npz"); ok = z["n"] >= 2
-                t = z["t"][ok]; dx, dy = (z["xB"] - z["xA"])[ok], (z["yB"] - z["yA"])[ok]
-                d, th = np.hypot(dx, dy), np.unwrap(np.arctan2(dy, dx))
-            _, dth = sindy.smooth_derivative(t, th, window=9)
-            pts.append((d[4:-4], dth[4:-4]))
-        d = np.concatenate([p[0] for p in pts]); w = np.concatenate([p[1] for p in pts])
-        ax.plot(d, w, "o", color=col, ms=2.6, alpha=0.55, mew=0, label=lab)
+    dd = np.linspace(1.05, 2.3, 100)
     th = eq["theory"]
-    dd = np.linspace(0.9, 2.6, 100)
     ax.plot(dd, th["coefficient"] * dd ** -2, color=S2, lw=2, label="point-vortex law Γ/(2π d²)")
-    pc = eq["camera"]["power_law"]
-    ax.plot(dd, pc["prefactor"] * dd ** pc["exponent"], color=S1, lw=1.4, ls="--",
-            label=f"camera fit: {pc['prefactor']:.2f} d^{pc['exponent']:.2f}")
+    for name, col, mk, lab in [("truth", INK, "s", "simulation tracker"), ("camera", S1, "o", "camera pipeline")]:
+        pr = eq[name]["per_run"]
+        r = np.array(pr["runs"])
+        ax.plot(r[:, 0], r[:, 1], mk, color=col, ms=8, mec="white", mew=1.2, zorder=3)
+        ax.plot(dd, pr["prefactor"] * dd ** pr["exponent"], color=col, lw=1.4, ls="--",
+                label=f"{lab}: {pr['prefactor']:.1f} d^{pr['exponent']:.1f}")
     ax.set_xscale("log"); ax.set_yscale("log")
-    ax.set_xlabel("separation d"); ax.set_ylabel("orbit rate dθ/dt")
-    ax.set_title("Recovering the orbit law from four separations")
+    from matplotlib.ticker import FixedLocator, NullFormatter, ScalarFormatter
+    ax.xaxis.set_major_locator(FixedLocator([1.2, 1.5, 1.8, 2.1])); ax.yaxis.set_major_locator(FixedLocator([0.5, 1, 2, 4, 6]))
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_major_formatter(ScalarFormatter()); axis.set_minor_formatter(NullFormatter())
+    ax.set_xlabel("separation d (median over the run)"); ax.set_ylabel("orbit rate (mean dθ/dt)")
+    ax.set_title("Recovering the orbit law from four runs")
     ax.grid(color=GRID, lw=0.6, which="both"); ax.set_axisbelow(True)
     ax.legend(frameon=False, fontsize=7.5)
     save(fig, "fig_orbit_law.png")

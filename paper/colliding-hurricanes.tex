@@ -1,9 +1,10 @@
 \documentclass[10pt]{article}
 \usepackage[letterpaper,textwidth=5.5in,textheight=9in,top=1in]{geometry}
+\renewcommand{\ttdefault}{pcr}
 \usepackage{mathptmx}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{amsmath}
+\usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -27,12 +28,12 @@
 \maketitle
 
 \begin{abstract}
-When two tropical cyclones come within about a thousand kilometres of each other, they begin to orbit a common centre. This is the Fujiwhara effect~\cite{fujiwhara1921,lander1993}. The pair then merges, one shreds the other, or they part again. Kellay and co-workers showed that a heated half soap bubble grows isolated vortices whose statistics resemble hurricanes~\cite{seychelles2008,meuel2013}. We ask whether a \$50 classroom version of that experiment could \emph{launch} two vortices on demand and collide them, so that high-school students can map which conditions give which outcome. This perspective packages the groundwork. It contains a low-resolution vortex-pair simulation that runs in a browser; spoofed thin-film ``camera'' frames rendered from it; a deterministic pipeline that posterizes frames, recovers velocity fields by optical flow, tracks vortex cores and fits equations by sparse regression; outcome maps from \nNRuns\ simulations; and a buildable rig design costing about \$\nBomCore. In the simulation the merger threshold matches the classical criterion at high Reynolds number, and viscosity moves it a long way. A background shear is enough to make an orbiting pair escape. From camera frames alone, the pipeline recovers the point-vortex orbit law with exponent \nOrbitExpCam\ (theory: $-2$). It does \emph{not} recover the vorticity equation, and we explain why. Nothing has touched a real bubble yet. This is a perspective, not a result.
+When two tropical cyclones come within about a thousand kilometres of each other, they begin to orbit a common centre. This is the Fujiwhara effect~\cite{fujiwhara1921,lander1993}. The pair then merges, one shreds the other, or they part again. Kellay and co-workers showed that a heated half soap bubble grows isolated vortices whose statistics resemble hurricanes~\cite{seychelles2008,meuel2013}. We ask whether a \$50 classroom version of that experiment could \emph{launch} two vortices on demand and collide them, so that high-school students can map which conditions give which outcome. This perspective packages the groundwork. It contains a low-resolution vortex-pair simulation that runs in a browser; spoofed thin-film ``camera'' frames rendered from it; a deterministic pipeline that posterizes frames, recovers velocity fields by optical flow, tracks vortex cores and fits equations by sparse regression; outcome maps from \nNRuns\ simulations; and a buildable rig design costing about \$\nBomCore. In the simulation the merger threshold matches the classical criterion at high Reynolds number, and viscosity moves it a long way. A background shear is enough to make an orbiting pair escape. From camera frames alone, the pipeline labels all \nOutcomeTotal\ showcase runs correctly and recovers an orbit law close to the simulation's own (orbit rate $\propto d^{\nOrbitExpCam}$ against $d^{\nOrbitExpTruth}$; point-vortex theory gives $d^{-2}$). It sees only \nGainMin--\nGainMax\% of the true flow speed, however, and it cannot recover the vorticity equation. We explain why. Nothing has touched a real bubble yet. This is a perspective, not a result.
 \end{abstract}
 
 \section{Introduction}
 
-In March 2026 one of us (V.S.) proposed a small research group to some students: form vortices on a soap bubble, collide them, and photograph the result. We hoped to observe the Fujiwhara effect experimentally instead of simulating it. The plan, with its roadmap and reading list, is reproduced in \texttt{media/inspiration/}. The group didn't come together, and the idea went on the shelf. The constraints are what make it worth reviving: a rig for about \$50 (at most \$150), simple enough for a high-school teacher to rebuild, and real research questions in fluid dynamics, dynamical systems and meteorology for students with no background.
+In March 2026 one of us (V.S.) proposed a small research group to some students: form vortices on a soap bubble, collide them, and photograph the result. We hoped to observe the Fujiwhara effect experimentally instead of simulating it. The plan, with its roadmap and reading list, is reproduced in \texttt{media/inspiration/}. The format of this package follows the Open Perspective template introduced with Slugbot~\cite{slugbot2026}. The group didn't come together, and the idea went on the shelf. The constraints are what make it worth reviving: a rig for about \$50 (at most \$150), simple enough for a high-school teacher to rebuild, and real research questions in fluid dynamics, dynamical systems and meteorology for students with no background.
 
 Two things sparked the idea, and both are \emph{inspiration, not part of this work}. The first is Kellay's group's heated soap bubbles~\cite{seychelles2008,meuel2013,kellay2017}, whose vortices wander like storms. The second is the popular demonstration of a ``hurricane on a bubble''~\cite{physicsgirl}.
 
@@ -85,7 +86,7 @@ These map onto the proposal's three outcomes: inelastic collision, elastic colli
 \dot\theta = \frac{\Gamma_1+\Gamma_2}{2\pi d^2}
 \label{eq:orbit}
 \end{equation}
-with constant $d$. Equal Gaussian vortices merge convectively once $a/d \gtrsim 0.24$~\cite{meunier2002}. Viscosity grows cores as $a^2(t)=a_0^2+4\nu t$, so a pair that starts below the threshold can drift over it. We check both predictions below.
+with constant $d$. Equal Gaussian vortices merge convectively once $a/d \gtrapprox 0.24$~\cite{meunier2002}. Viscosity grows cores as $a^2(t)=a_0^2+4\nu t$, so a pair that starts below the threshold can drift over it. We check both predictions below.
 
 \subsection{Spoofed frames}
 Real bubbles show flow through colour: a film of thickness $h$ reflects $R(\lambda)\propto\sin^2(2\pi n h/\lambda)$. We advect a backward flow map at $192^2$ pixels and set $h=h_0(\mathbf{X}_0)$, where $h_0$ is a smooth seeded pattern plus fine marbling. We integrate $R$ against analytic CIE colour-matching functions~\cite{wyman2013}, then add vignetting, a glare spot and sensor noise (\texttt{render()}). Figure~\ref{fig:teaser} (top) shows the result.
@@ -101,7 +102,7 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 \item \textbf{Structures} (\texttt{vortices.py}). Vorticity $\omega=v_x-u_y$ and Okubo--Weiss $W=s_n^2+s_s^2-\omega^2$~\cite{okubo1970,weiss1991}. Cores are maxima of $\omega$ smoothed over 3 frames and 3\,px. Identities follow by gated nearest assignment.
 \item \textbf{Equations} (\texttt{sindy.py}). Sequentially thresholded least squares~\cite{brunton2016} fits (a) $\dot\theta=\sum_p c_p d^p$ for $p\in\{-3,\dots,1\}$ and (b) $\omega_t=\sum_i c_i\,\Theta_i$ over $\{\omega,\,u\omega_x,\,v\omega_y,\,\nabla^2\omega,\,\omega_x,\,\omega_y\}$~\cite{rudy2017}.
 \end{enumerate}
-\textbf{Where the errors come from.} Optical flow sees motion only \emph{across} colour bands (the aperture problem). Inside a vortex core the film rotates almost rigidly and often carries a single colour, so the flow there is filled in by the smoothness term. That biases the core's vorticity low and its position noisy. Then $\omega$ is a derivative of a noisy field, and $\omega_t$ and $\nabla^2\omega$ are derivatives of that, so the noise compounds at each step.
+\textbf{Where the errors come from.} Optical flow sees motion only \emph{across} colour bands (the aperture problem). A vortex winds the film's bands into spirals that lie almost along its own streamlines. Rotating a tightly wound spiral looks much like not moving at all, the way a barber's pole seems to scroll rather than turn. The smoothness term then fills in a speed that is too low. Vorticity is a derivative of this biased, noisy field, and $\omega_t$ and $\nabla^2\omega$ are derivatives of that, so the error compounds at each step.
 
 \section{What emerged}
 \label{sec:emerged}
@@ -126,7 +127,16 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 \label{fig:pipeline}
 \end{figure}
 
-\textbf{From colours to velocity.} On the merger run the median relative RMS velocity error is \nFlowPostMerger\% from posterized frames and \nFlowRawMerger\% from raw frames. The median correlation between camera-derived and true vorticity is \nWcorrPostMerger\ (posterized) and \nWcorrRawMerger\ (raw); see Figs.~\ref{fig:pipeline} and \ref{fig:flowerr}. Posterizing therefore costs little: the band edges carry most of the motion information. On the orbit run the errors are \nFlowPostOrbit\% with marbled film and \nFlowPostPlain\% with a plain film. Core positions are off by a median of \nCoreErrOrbit\ core radii. Applied to camera tracks, the engine's outcome rules agree with the truth in \nOutcomeMatch\ of \nOutcomeTotal\ showcase runs.
+\textbf{From colours to velocity.} The camera-derived flow is qualitatively right and quantitatively weak (Figs.~\ref{fig:pipeline} and \ref{fig:flowerr}). On the merger run the median relative RMS velocity error is \nFlowPostMerger\% from posterized frames and \nFlowRawMerger\% from raw frames. The median correlation with the true vorticity is \nWcorrPostMerger\ (posterized) and \nWcorrRawMerger\ (raw). Errors start near 15\% and grow as the film winds into finer spirals. Across the showcase runs, a least-squares fit of camera velocity on true velocity gives a slope of only 0.\nGainMin--0.\nGainMax: the flow sees well under the true speed. Posterizing costs a few points, not a factor, so the band edges carry most of the usable motion information.
+
+\textbf{From velocity to outcomes.} Vorticity smoothed over three frames still locates the cores. The median position error is \nCoreErrMerger\ core radii on the merger run, and \nCoreErrOrbit\ on the orbit run, where the cores are further apart and faster. That is enough to get the outcome right: the engine's rules applied to camera tracks match the truth in \nOutcomeMatch\ of \nOutcomeTotal\ showcase runs (Fig.~\ref{fig:tracks}). Merger and straining out are reported together as ``inelastic'', because the camera gives no circulation budget.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_tracks.png}
+\caption{Vortex cores found from camera-derived vorticity (dots) against the simulation's true core tracks (lines), over the first frame of each run.}
+\label{fig:tracks}
+\end{figure}
 
 \begin{figure}[t]
 \centering
@@ -135,7 +145,7 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 \label{fig:flowerr}
 \end{figure}
 
-\textbf{From tracks to an equation.} We pooled camera tracks from four orbiting pairs with $d_0=1.2$ to $2.1$. A power-law fit gives $\dot\theta = \nOrbitPreCam\, d^{\nOrbitExpCam}$. The simulation's own tracker gives $\nOrbitPreTruth\, d^{\nOrbitExpTruth}$, and Eq.~\eqref{eq:orbit} predicts $\nTheoryCoef\, d^{-2}$ (Fig.~\ref{fig:orbitlaw}). The prefactor is lower than the point-vortex value because finite cores and the periodic box reduce the effective circulation. The sparse fit over five powers of $d$ is less clean. Over this narrow range of $d$ the library terms are nearly collinear, which is a useful lesson in itself: \emph{the experiment has to span a wide range of the variable you want a law for}.
+\textbf{From tracks to an equation.} We recorded four orbiting pairs with $d_0=1.2$ to $2.1$. Each run gives one point: its median separation and its mean orbit rate (the slope of $\theta(t)$). A power law through the four camera points gives $\dot\theta = \nOrbitPreCam\, d^{\nOrbitExpCam}$. The simulation's own tracker gives $\nOrbitPreTruth\, d^{\nOrbitExpTruth}$, and Eq.~\eqref{eq:orbit} predicts $\nTheoryCoef\, d^{-2}$ (Fig.~\ref{fig:orbitlaw}). Both measured laws fall faster than $d^{-2}$. We think this is because finite cores, viscous spreading and the periodic box's image vortices all slow wider pairs more, but we haven't separated these effects. Fitting \emph{frame-by-frame} derivatives instead gives a camera exponent of \nLocalExpCam, and the full sparse library fit has $R^2=\nOrbitRsqCam$. Differentiating noisy tracks throws the law away, and averaging over a run recovers it. The sparse fit on the true tracks keeps all \nOrbitNtermsTruth\ powers of $d$ ($R^2=\nOrbitRsqTruth$), because over this narrow range the library terms are nearly collinear. Two lessons for a classroom follow: \emph{measure rates by fitting a whole run, and span a wide range of the variable you want a law for}.
 
 \begin{figure}[t]
 \centering
@@ -144,7 +154,7 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 \label{fig:orbitlaw}
 \end{figure}
 
-\textbf{The vorticity equation is out of reach from the camera (for now).} Using the \emph{true} fields, sparse regression returns $\omega_t = \nPdeUwxTruth\,u\omega_x \nPdeVwyTruth\,v\omega_y + \nPdeLapTruth\,\nabla^2\omega$ ($R^2=\nPdeRsqTruth$; true $\nu=\nNuTrue$). From \emph{camera} fields it returns coefficients \nPdeUwxCam, \nPdeVwyCam\ and \nPdeLapCam\ with $R^2=\nPdeRsqCam$. Second derivatives of an optical-flow vorticity are mostly noise.
+\textbf{The vorticity equation is out of reach from the camera (for now).} On the orbit run's \emph{true} fields, sparse regression returns $\omega_t = \nPdeUwxTruthOrb\,u\omega_x \nPdeVwyTruthOrb\,v\omega_y$ ($R^2=\nPdeRsqTruthOrb$). That is the advection terms almost exactly, while the viscous term ($\nu=\nNuTrueOrb$) is too small to keep. On the merger run it returns $\nPdeUwxTruthMrg\,u\omega_x \nPdeVwyTruthMrg\,v\omega_y + \nPdeLapTruthMrg\,\nabla^2\omega$ ($R^2=\nPdeRsqTruthMrg$; true $\nu=\nNuTrueMrg$). There the solver's dealiasing filter removes fine filaments, and the library can only call that viscosity. From \emph{camera} fields, every fit has $R^2\le\nPdeRsqCamMrg$ (Orbit: \nPdeRsqCamOrb). Second derivatives of an optical-flow vorticity are mostly noise.
 
 \section{Lessons from building it}
 \label{sec:lessons}
@@ -153,7 +163,8 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 \item \textbf{Viscous decay looked like straining out.} The first tracker declared a vortex destroyed when its peak fell below a fixed fraction of its initial value, so slow diffusion counted as destruction. The threshold now follows the viscous decay a lone Gaussian would have, $a_0^2/(a_0^2+4\nu t)$.
 \item \textbf{The circulation bookkeeping was fragile.} Telling merger from straining out means measuring how much of the weak vortex the survivor absorbed. Our measure (circulation within $2a_m$ of the survivor, with the periodic box's zero mode added back) is reasonable but soft near the boundary (open question~5).
 \item \textbf{The ``camera'' was too slow.} Our first recordings moved the film up to 13\,px per frame near the cores, and optical flow failed. Recording at a fixed interval small enough that the fastest film moves a few pixels per frame fixed it. The same rule sets the phone's frame rate in the rig.
-\item \textbf{Uniform cores are invisible.} A vortex core rotates rigidly and often keeps one colour, so optical flow can't see its spin. Adding fine marbling to the film, as real films have, helped (orbit run: \nFlowPostOrbit\% vs.\ \nFlowPostPlain\% error).
+\item \textbf{The fix we expected didn't help.} We blamed the flow errors on uniformly coloured vortex cores and gave the film fine marbling. The error didn't move (orbit run: \nFlowPostOrbit\% with marbling, \nFlowPostPlain\% without). The bias comes from the wound spiral bands everywhere, not just the cores. We kept the marbling because real films have it.
+\item \textbf{Trackers need a short leash, and a way back.} With a loose jump gate, the tracker hopped to noise peaks. With a tight one, it lost the cores for good. A gate of one core radius that widens while a core is unmatched works for every run.
 \end{enumerate}
 
 \section{Extensions}

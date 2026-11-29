@@ -32,7 +32,7 @@ node experiments/run_sweeps.mjs all        # outcome maps            (~5 min on 
 node experiments/record.mjs                # spoofed frames + truth  (~3 min)
 python3 experiments/run_pipeline.py        # pipeline + equations    (~10 min on 4 cores)
 python3 experiments/plot.py                # paper/figures/*.png
-python3 experiments/numbers.py             # paper/numbers.tex
+python3 experiments/paper_numbers.py      # paper/numbers.tex
 python3 experiments/make_video.py          # media/colliding-hurricanes.mp4 (needs ffmpeg)
 python3 hardware/make_diagrams.py          # hardware/img/*.png
 cd paper && pdflatex colliding-hurricanes && bibtex colliding-hurricanes && pdflatex colliding-hurricanes && pdflatex colliding-hurricanes

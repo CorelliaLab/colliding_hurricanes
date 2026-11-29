@@ -51,7 +51,7 @@ def card(wr, title, sub, secs=2.5):
     wr.add(f, int(secs * FPS))
 
 
-def segment(wr, case, num, caption, step=1, hold=0.6):
+def segment(wr, case, num, caption, step=1, hold=0.6, repeat=2):
     run = Run(case)
     ks = list(range(0, run.frames, step))
     for i, k in enumerate(ks):
@@ -68,10 +68,10 @@ def segment(wr, case, num, caption, step=1, hold=0.6):
         f.text(0.06, 0.92, f"{num}. {caption}", fontsize=20, color=INK, family="serif")
         f.text(0.06, 0.06, "spoofed bubble (simulated camera)", fontsize=11, color=MUTE)
         f.text(0.52, 0.06, f"true vorticity   t = {run.times[k] / run.meta['torb']:.2f} orbit periods", fontsize=11, color=MUTE)
-        wr.add(f, int(hold * FPS) if i == len(ks) - 1 else 1)
+        wr.add(f, int(hold * FPS) if i == len(ks) - 1 else repeat)
 
 
-def pipeline_segment(wr, case="merger", num=5, step=2):
+def pipeline_segment(wr, case="merger", num=5, step=1, repeat=2):
     run = Run(case)
     z = np.load(run.dir / "out" / "estfields.npz")
     pal = posterize.fit_palette(run.frame(0), k=8)
@@ -88,7 +88,7 @@ def pipeline_segment(wr, case="merger", num=5, step=2):
                 s.set_visible(False)
             a.set_title(t, fontsize=12, color=MUTE)
         f.text(0.03, 0.9, f"{num}. Colours to flow, with deterministic code", fontsize=20, color=INK, family="serif")
-        wr.add(f)
+        wr.add(f, repeat)
 
 
 def main():
@@ -96,10 +96,10 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         wr = Writer(d)
         card(wr, "Colliding Hurricanes", "Two vortices on a soap film: orbit, merge, tear apart, or escape")
-        segment(wr, "orbit", 1, "Far apart, they orbit (the Fujiwhara dance)", step=2)
-        segment(wr, "merger", 2, "Close together, they merge", step=2)
-        segment(wr, "strain", 3, "A weak vortex gets torn into a spiral arm", step=3)
-        segment(wr, "escape", 4, "A background shear pulls them apart", step=1)
+        segment(wr, "orbit", 1, "Far apart, they orbit (the Fujiwhara dance)")
+        segment(wr, "merger", 2, "Close together, they merge")
+        segment(wr, "strain", 3, "A weak vortex gets torn into a spiral arm", step=2)
+        segment(wr, "escape", 4, "A background shear pulls them apart")
         pipeline_segment(wr)
         card(wr, "A $45 classroom rig, a phone, and open code",
              "Von Simmons · Claude Opus 5.5 (Anthropic), AI collaborator\ngithub.com/CorelliaLab/colliding_hurricanes", secs=4)
