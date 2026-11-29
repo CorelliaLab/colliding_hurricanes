@@ -24,6 +24,7 @@ This repository is a **perspective**, not a result. It contains a runnable simul
 | `media/` | Project video and the original proposal slides (`inspiration/`). |
 | `AGENTS.md` | Brief for AI agents (and humans): model, pipeline, house rules, open questions, first tasks. |
 | `HOW_TO_REVIEW.md` | Optional review guide. |
+| `PERSPECTIVE_TEMPLATE.md` | The Open Perspective template this package follows, copied from Slugbot. |
 
 ## Reproduce everything
 
@@ -42,9 +43,9 @@ Requirements: Node 18+, Python 3.10+ with numpy and matplotlib, and optionally f
 
 ## Credits
 
-- Idea, direction and review: **Von Simmons**. The idea began as a proposal for a student research group in March 2026.
+- Idea, direction and review: **Von Simmons** (independent researcher; contact via [issues](https://github.com/CorelliaLab/colliding_hurricanes/issues)). The idea began as a proposal for a student research group in March 2026.
 - Implementation (simulation, pipeline, experiments, hardware design, paper drafting, site): **Claude Opus 5.5 (Anthropic)**, working as an AI collaborator.
-- Format: the [Open Perspective template](https://github.com/CorelliaLab/slugbot/blob/main/PERSPECTIVE_TEMPLATE.md) from [Slugbot](https://github.com/CorelliaLab/slugbot).
+- Format: the Open Perspective template ([`PERSPECTIVE_TEMPLATE.md`](PERSPECTIVE_TEMPLATE.md), copied from [Slugbot](https://github.com/CorelliaLab/slugbot) at commit cf0b067).
 
 ## License
 
