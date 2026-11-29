@@ -29,6 +29,7 @@ Every number in the paper is a macro from `paper/numbers.tex`, which `experiment
 | Core position error, outcome agreement (`\nCoreErr*`, `\nOutcomeMatch`) | `run_pipeline.py` (`track`, `classify_tracks`) |
 | Orbit law fit (Fig. 6, `\nOrbitExp*`, `\nOrbitPre*`) | `run_pipeline.py` (`orbit_law`) → `results/equations.json` |
 | Vorticity-equation coefficients (`\nPde*`) | `run_pipeline.py` (`vorticity_equation`) |
+| Explainer: escape vs shear ÷ spin rate, circulation from the orbit law (Fig. 7, `\nSpinEscMin`, `\nSpinStayMax`, `\nGammaCam*`) | `results/outcome_shear.json`, `results/equations.json` (spin rate uses the engine default `G1` = 20) |
 | $45 core / about $108 total | `hardware/bom.csv` (prices are estimates) |
 
 **Problems look like:** a number with no macro, a macro whose value doesn't follow from the JSON, or wording that claims more than the evidence supports. For example, writing "shows" about the rig, which has not been built.

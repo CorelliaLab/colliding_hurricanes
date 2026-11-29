@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If this project sparks something for you, please cite it."
-title: "Colliding Hurricanes: a classroom soap-bubble rig and open pipeline for the Fujiwhara effect"
+title: "Emulating the Fujiwhara Effect by Colliding Vortices on a Soap Bubble"
 type: software
 license: MIT
 repository-code: "https://github.com/CorelliaLab/colliding_hurricanes"

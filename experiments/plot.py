@@ -38,6 +38,14 @@ def save(fig, name):
     print("wrote", name)
 
 
+def load_sweep(sweep):
+    return json.loads((RES / f"outcome_{sweep}.json").read_text())["cases"]
+
+
+def load_equations():
+    return json.loads((RES / "equations.json").read_text())["orbit_law"]
+
+
 def vort_img(w):
     m = np.abs(w).max() or 1
     return dict(X=w, cmap="RdBu_r", vmin=-m, vmax=m, origin="upper", interpolation="bilinear")
@@ -65,7 +73,7 @@ def fig_teaser():
 
 # ---------------------------------------------------------------- outcome maps
 def outcome_panel(ax, sweep, key, ylabel, logy=False):
-    C = json.loads((RES / f"outcome_{sweep}.json").read_text())["cases"]
+    C = load_sweep(sweep)
     xs, ys = sorted({c["ab"] for c in C}), sorted({c[key] for c in C})
     dx = (xs[1] - xs[0])
     for c in C:
@@ -171,7 +179,7 @@ def fig_tracks():
 
 # ---------------------------------------------------------------- orbit law
 def fig_orbit_law():
-    eq = json.loads((RES / "equations.json").read_text())["orbit_law"]
+    eq = load_equations()
     fig, ax = plt.subplots(figsize=(5.4, 3.6))
     dd = np.linspace(1.05, 2.3, 100)
     th = eq["theory"]
@@ -194,6 +202,78 @@ def fig_orbit_law():
     save(fig, "fig_orbit_law.png")
 
 
+# ---------------------------------------------------------------- explainer: field -> numbers -> law -> rule
+G1_DEFAULT = 20  # engine DEFAULTS.G1; the sweep JSON stores only the parameters that vary
+
+
+def spin_rate(c):
+    """Point-vortex orbit rate of a sweep case at its launch separation, (G1 + G2) / (2 pi d0^2)."""
+    return G1_DEFAULT * (1 + c["ratio"]) / (2 * np.pi * c["d0"] ** 2)
+
+
+def fig_explainer():
+    eq = load_equations()
+    fig, axs = plt.subplots(2, 2, figsize=(10, 8.4), gridspec_kw={"wspace": 0.3, "hspace": 0.38})
+    axs = axs.ravel()
+    # A: the vector field the camera gives
+    run = Run("orbit")
+    z = np.load(run.dir / "out" / "estfields.npz")
+    tr = np.load(run.dir / "out" / "tracks.npz")
+    k = len(z["t"]) // 3
+    R = z["u"].shape[-1]
+    L = run.L
+    st = R // 16
+    yy, xx = np.mgrid[st // 2:R:st, st // 2:R:st]
+    a = axs[0]
+    a.imshow(run.frame(k), extent=(0, L, L, 0))
+    a.quiver(xx * L / R, yy * L / R, z["u"][k][st // 2::st, st // 2::st], -z["v"][k][st // 2::st, st // 2::st],
+             color="white", edgecolor=INK, linewidth=0.5, width=0.007, headwidth=4)
+    j = np.argmin(np.abs(tr["t"] - z["t"][k]))
+    a.plot([tr["xA"][j], tr["xB"][j]], [tr["yA"][j], tr["yB"][j]], "o", color=S2, ms=8, mec="white", mew=1.4)
+    a.set_xlim(0, L); a.set_ylim(L, 0); a.set_xticks([]); a.set_yticks([])
+    for sp in a.spines.values():
+        sp.set_visible(False)
+    a.set_title("1. Film colours → flow arrows → two cores")
+    # B: the cores become two numbers: separation and angle
+    t = tr["t"] / run.meta["torb"]
+    for (xa, ya, xb, yb, col, lab) in [(tr["txA"], tr["tyA"], tr["txB"], tr["tyB"], INK, "simulation tracker"),
+                                       (tr["xA"], tr["yA"], tr["xB"], tr["yB"], S1, "camera pipeline")]:
+        ok = np.isfinite(xa) & np.isfinite(xb)
+        th = np.unwrap(np.arctan2(yb[ok] - ya[ok], xb[ok] - xa[ok]))
+        th = np.abs(th - th[0]) / (2 * np.pi)
+        axs[1].plot(t[ok], th, color=col, lw=1.8 if col == INK else 0, marker=None if col == INK else "o", ms=3, label=lab)
+    axs[1].set_xlabel("time / orbit period"); axs[1].set_ylabel("turns completed")
+    axs[1].set_title("2. Track the angle: its slope is the spin rate")
+    axs[1].grid(color=GRID, lw=0.6); axs[1].set_axisbelow(True); axs[1].legend(frameon=False, fontsize=7.5)
+    # C: spin rate vs separation across runs gives the equation
+    dd = np.linspace(1.1, 2.25, 80)
+    pr = eq["camera"]["per_run"]
+    r = np.array(pr["runs"])
+    axs[2].plot(dd, eq["theory"]["coefficient"] * dd ** -2, color=S2, lw=2, label="theory: (Γ₁+Γ₂) / 2πd²")
+    axs[2].plot(r[:, 0], r[:, 1], "o", color=S1, ms=8, mec="white", mew=1.2, zorder=3, label="four camera runs")
+    axs[2].plot(dd, pr["prefactor"] * dd ** pr["exponent"], color=S1, lw=1.4, ls="--",
+                label=f"fit: {pr['prefactor']:.1f} d^{pr['exponent']:.1f}")
+    axs[2].set_xlabel("separation d"); axs[2].set_ylabel("spin rate dθ/dt")
+    axs[2].set_title("3. Compare runs: closer pairs spin faster")
+    axs[2].grid(color=GRID, lw=0.6); axs[2].set_axisbelow(True); axs[2].legend(frameon=False, fontsize=7.5)
+    # D: the law turns into a rule: shear against spin rate decides escape
+    C = [c for c in load_sweep("shear") if c["shear"] >= 0]
+    for out in ["orbit", "merger", "escape"]:
+        cs = [c for c in C if c["outcome"] == out]
+        axs[3].plot([c["shear"] / spin_rate(c) for c in cs], [c["ab"] for c in cs], "o",
+                    color=OUTC[out][0], ms=7, mec="white", mew=1.2, ls="", label=LABEL[out])
+    esc = [c["shear"] / spin_rate(c) for c in C if c["outcome"] == "escape"]
+    stay = [c["shear"] / spin_rate(c) for c in C if c["outcome"] != "escape"]
+    xb = 0.5 * (min(esc) + max(stay))
+    axs[3].axvline(xb, color=INK, lw=1.2, ls="--")
+    axs[3].text(xb + 0.06, 0.125, f"escape above ≈ {xb:.1f}", fontsize=8, color=INK)
+    axs[3].set_xlabel("shear ÷ spin rate"); axs[3].set_ylabel("core size / separation, a / d₀")
+    axs[3].set_title("4. The rule: shear beats spin → escape")
+    axs[3].grid(color=GRID, lw=0.6); axs[3].set_axisbelow(True)
+    axs[3].legend(frameon=False, fontsize=7.5, loc="upper right")
+    save(fig, "fig_explainer.png")
+
+
 def copy_hardware():
     import shutil
     for n in ["side_view.png", "wiring.png", "top_view.png", "cad_cradle.png"]:
@@ -203,6 +283,6 @@ def copy_hardware():
 if __name__ == "__main__":
     FIG.mkdir(parents=True, exist_ok=True)
     only = sys.argv[1:]
-    for fn in [fig_teaser, fig_outcome_maps, fig_pipeline, fig_flow_error, fig_tracks, fig_orbit_law, copy_hardware]:
+    for fn in [fig_teaser, fig_outcome_maps, fig_pipeline, fig_flow_error, fig_tracks, fig_orbit_law, fig_explainer, copy_hardware]:
         if not only or fn.__name__ in only:
             fn()

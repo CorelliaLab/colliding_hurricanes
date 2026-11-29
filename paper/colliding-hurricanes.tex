@@ -18,7 +18,7 @@
 \setlength{\parskip}{3pt}
 \input{numbers}
 
-\title{\textbf{Colliding Hurricanes: Two Timed Heat Pulses on a Soap Bubble,\\ Filmed by a Phone and Turned into Equations}\\[4pt]
+\title{\textbf{Emulating the Fujiwhara Effect\\ by Colliding Vortices on a Soap Bubble}\\[4pt]
 \large A perspective, not a result}
 \author{Von Simmons\thanks{\texttt{TODO(author)}: affiliation and contact.}
 \and Claude Opus 5.5 (Anthropic)\thanks{AI collaborator: implementation (simulation, pipeline, sweeps, hardware design, figures, drafting, site).}}
@@ -156,6 +156,24 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 
 \textbf{The vorticity equation is out of reach from the camera (for now).} On the orbit run's \emph{true} fields, sparse regression returns $\omega_t = \nPdeUwxTruthOrb\,u\omega_x \nPdeVwyTruthOrb\,v\omega_y$ ($R^2=\nPdeRsqTruthOrb$). That is the advection terms almost exactly, while the viscous term ($\nu=\nNuTrueOrb$) is too small to keep. On the merger run it returns $\nPdeUwxTruthMrg\,u\omega_x \nPdeVwyTruthMrg\,v\omega_y + \nPdeLapTruthMrg\,\nabla^2\omega$ ($R^2=\nPdeRsqTruthMrg$; true $\nu=\nNuTrueMrg$). There the solver's dealiasing filter removes fine filaments, and the library can only call that viscosity. From \emph{camera} fields, every fit has $R^2\le\nPdeRsqCamMrg$ (Orbit: \nPdeRsqCamOrb). Second derivatives of an optical-flow vorticity are mostly noise.
 
+\section{From arrows to understanding, in four steps}
+\label{sec:explainer}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/fig_explainer.png}
+\caption{How a velocity field becomes an understanding. (1) Optical flow turns the film's moving colours into arrows, and the two spinning spots are the cores. (2) The angle of the line joining them grows steadily, and its slope is the pair's spin rate. (3) Runs at different separations show that closer pairs spin faster, and a power law through them is the equation. (4) That equation gives a yardstick: in the shear sweep, pairs escape when the background shear exceeds about 0.4 of their spin rate.}
+\label{fig:explainer}
+\end{figure}
+A velocity field has thousands of numbers per frame, and nobody understands a phenomenon by staring at them. The trick is to squeeze the field down until a pattern is visible, then use the pattern to make a prediction. Fig.~\ref{fig:explainer} walks through it.
+
+\textbf{1. Arrows.} Optical flow turns each pair of frames into an arrow at every pixel. Where the arrows curl around a point, there is a vortex core. We keep only the cores' positions.
+
+\textbf{2. Two numbers.} Two cores are fully described by the distance between them, $d$, and the angle of the line joining them, $\theta$. In an orbiting run $\theta$ grows almost in a straight line with time. The slope of that line, $\dot\theta$, is the pair's \emph{spin rate}. One run gives one spin rate at one separation.
+
+\textbf{3. An equation.} Repeat at four separations and plot spin rate against separation. The points fall on a curve: halve the distance and the pair spins about four to seven times faster. Fitting that curve \emph{is} the equation-finding step, and it is what sparse regression automates when the right form isn't known in advance. The theory says $\dot\theta = (\Gamma_1+\Gamma_2)/(2\pi d^2)$, so the fitted curve also tells us how strong the vortices are. From the camera, $2\pi d^2\dot\theta$ gives a total circulation of \nGammaCamLo--\nGammaCamHi\ against a true \nGammaTrue: right in kind and low by the same factor as the flow speed.
+
+\textbf{4. A rule.} The equation gives each pair a natural clock, its spin rate. Comparing everything else against that clock explains the outcomes. A background shear stretches the pair apart at its own rate $s$. In the shear sweep (Fig.~\ref{fig:maps}B, replotted against $s/\dot\theta$ in Fig.~\ref{fig:explainer}), every pair with $s/\dot\theta \ge \nSpinEscMin$ escaped apart from a single fat-cored orbit at \nSpinStayMax: \emph{shear that beats about 0.4 of the spin rate wins, and the pair separates}. The core size is compared with separation in the same way: once $a/d$ passes about 0.2 the cores overlap enough to merge. And comparing the two strengths says whether the weaker one is absorbed or torn into an arm. Each outcome is one ratio crossing a threshold. That is the kind of understanding a student can carry from a bubble to a weather map, where the same question can be asked of two storms: is the flow around them stretching them apart faster than they circle each other? In this toy model, the 0.4 is a measured number, not a law, and on a real bubble it is a hypothesis to test.
+
 \section{Lessons from building it}
 \label{sec:lessons}
 \begin{enumerate}
@@ -180,6 +198,8 @@ over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration c
 \end{figure}
 The rig (Fig.~\ref{fig:rig}; \texttt{hardware/}) is a 6-inch aluminium pie pan holding a half bubble about 10\,cm across, sitting on a printed cradle with four self-limiting 12\,V PTC heater pads. An Arduino Nano drives two pads through logic-level MOSFETs, logs two thermistors, and flashes a sync LED that the phone sees. A clear box blocks drafts, and a ring light or diffused lamp gives the interference colours. The core parts cost about \$\nBomCore. Every upgrade (ring light, tripod, turntable for background rotation, air jets, thermocouple, water/oil bath) brings it to about \$\nBomAll. Prices are estimates.
 
+The rig is meant for a kitchen or a classroom, not an academic lab. The published bubble experiments used research equipment: a temperature-controlled base, a controlled environment and scientific cameras. Here every part comes from a grocery store, a pharmacy or a common online listing, nothing needs soldering or mains wiring, and the only fabricated part is a 3D-printed cradle, which can be replaced by a cardboard template. A no-electronics warm-up (a pie pan resting on a bowl of hot tap water) practises the soap, light and camera before anything is bought.
+
 The hypothesis is that pad azimuth sets the separation, the power ratio sets the strength ratio, and launch length sets the core size. \textbf{The key risk} is that a local plume makes a vortex \emph{pair} of opposite sign rather than one vortex. That is the first bench test, and \texttt{hardware/DESIGN.md} lists the rest.
 
 \section{Limitations and open questions}
@@ -199,13 +219,11 @@ The simulation is flat, periodic and two-dimensional. The bubble is a curved, st
 A two-vortex toy reproduces the textbook merger threshold and shows how strongly viscosity, strength ratio and background shear reshape the Fujiwhara outcomes. A deterministic, numpy-only pipeline can recover the orbit law from spoofed bubble video, though not yet the full vorticity equation. A \$\nBomCore\ rig is designed to test all of this on a real bubble. The next step is to build it and fire one pad.
 
 \section*{Note on AI collaboration}
-\textbf{Human (V.S.):} the idea, its origin as a student research group, the budget and classroom constraints, the seven tasks, and the decisions on scope.
+\textbf{Human (V.S.):} the idea, its origin as a proposal for a student research group, the budget and classroom constraints, the seven tasks, and the decisions on scope.
 \textbf{AI (Claude Opus 5.5, Anthropic):} the implementation, meaning the simulation, spoofed rendering, pipeline, sweeps, figures, rig design (CAD, wiring, firmware, bill of materials, build guide), this draft and the site.
 \textbf{How:} in one evening of conversation, starting from the original proposal slides.
 \textbf{Why it matters:} prototyping this cheaply changes which shelved ideas are worth sharing. This one went from slides to a runnable, buildable package in a single session.
 
-\section*{Acknowledgments}
-\texttt{TODO(author)}: thank the students from the original group if they agree to be named.
 
 \bibliographystyle{unsrtnat}
 \bibliography{refs}

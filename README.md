@@ -1,6 +1,6 @@
-# Colliding Hurricanes
+# Emulating the Fujiwhara Effect by Colliding Vortices on a Soap Bubble
 
-**Two vortices on a soap bubble, launched on purpose, filmed by a phone and turned into equations.**
+*Project name: Colliding Hurricanes.* **Two vortices on a soap bubble, launched on purpose, filmed by a phone and turned into equations.**
 
 When two hurricanes come close, they start to orbit each other: the Fujiwhara effect. Then they merge, one tears the other apart, or they separate. This project proposes a classroom rig, about $45 in parts, that launches two vortices on a heated half soap bubble with two timed heater pads. The rig comes with an open, deterministic pipeline that turns the video into posterized images, then velocity fields, then vortex tracks, then fitted equations. The goal is to let high-school students map which conditions produce which outcome.
 

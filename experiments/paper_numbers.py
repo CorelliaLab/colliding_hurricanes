@@ -45,6 +45,15 @@ def main():
     N["shearEscMin"] = f"{min(esc):g}"
     N["fracEscPos"] = f"{100 * sum(c['outcome'] == 'escape' for c in shear if c['shear'] > 0) / sum(c['shear'] > 0 for c in shear):.0f}"
     N["fracInelNeg"] = f"{100 * sum(c['outcome'] in INELASTIC for c in shear if c['shear'] < 0) / sum(c['shear'] < 0 for c in shear):.0f}"
+    # explainer: escape compared with the pair's point-vortex spin rate (G1 + G2) / (2 pi d0^2), G1 = engine default 20
+    spin = lambda c: 20 * (1 + c["ratio"]) / (2 * 3.141592653589793 * c["d0"] ** 2)
+    pos = [c for c in shear if c["shear"] > 0]
+    N["spinEscMin"] = f"{min(c['shear'] / spin(c) for c in pos if c['outcome'] == 'escape'):.2f}"
+    N["spinStayMax"] = f"{max(c['shear'] / spin(c) for c in pos if c['outcome'] != 'escape'):.2f}"
+    eqs = load("equations.json")["orbit_law"]
+    gam = sorted(2 * 3.141592653589793 * d * d * w for d, w in eqs["camera"]["per_run"]["runs"])
+    N["gammaCamLo"], N["gammaCamHi"] = f"{gam[0]:.0f}", f"{gam[-1]:.0f}"
+    N["gammaTrue"] = "40"
 
     P = load("pipeline.json")
     for case, tag in [("merger", "Merger"), ("orbit", "Orbit"), ("strain", "Strain"), ("escape", "Escape"), ("orbit_plain", "Plain")]:

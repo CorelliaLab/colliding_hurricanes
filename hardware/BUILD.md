@@ -8,6 +8,16 @@ About two hours to build and one class period for the first experiment. No solde
 
 A laptop with the Arduino IDE (free), a USB cable for the Arduino, scissors, a ruler, a drinking straw, and a phone that records 60 fps video. A 3D printer helps but isn't required.
 
+## 0. Kitchen warm-up (no electronics)
+
+Do this before buying any electronics. It needs only the soap solution from step 1, a pie pan, a bowl, a kettle and a phone.
+
+1. Fill a bowl with hot tap water, not boiling (about 50 to 60 °C). Rest the pie pan on the bowl so its base sits in the warm water.
+2. Pour in about 3 mm of soap solution and blow a half bubble with a straw (see step 7).
+3. Put the clear box over it, turn on the diffuse light and film from above.
+
+Warm film rises from the rim toward the top, and the colours should start to swirl. You may see vortices form on their own, which is what the published experiments report for uniform heating. If you get swirls, your soap, light and camera are good enough, and the heater pads only have to make those vortices appear **where and when you choose**. `TODO(builder)`: confirm a water temperature that gives visible swirls without popping the bubble in under a minute.
+
 ## 1. Make the soap solution (do this the day before)
 
 Start recipe (`TODO(builder)`: tune it):

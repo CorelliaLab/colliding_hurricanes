@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Colliding Hurricanes</title>
+<title>Emulating the Fujiwhara Effect by Colliding Vortices on a Soap Bubble</title>
 <meta name="description" content="A perspective on colliding two vortices on a heated soap bubble to study the Fujiwhara effect: a browser simulation, a deterministic camera-to-equations pipeline, outcome maps and a $45 classroom rig design.">
-<meta property="og:title" content="Colliding Hurricanes: two vortices on a soap bubble">
+<meta property="og:title" content="Emulating the Fujiwhara Effect by Colliding Vortices on a Soap Bubble">
 <meta property="og:image" content="figures/fig_teaser.png">
 <style>
   :root{
@@ -76,7 +76,7 @@
 
 <header>
   <div class="kicker sans">Perspective · 2026</div>
-  <h1>Colliding Hurricanes: Two Timed Heat Pulses on a Soap Bubble, Filmed by a Phone and Turned into Equations</h1>
+  <h1>Emulating the Fujiwhara Effect by Colliding Vortices on a Soap Bubble</h1>
   <p class="tagline">Two vortices meet on a soap film. They orbit, merge, tear one another apart, or escape. Students could map which happens when, with $45 of parts and open code.</p>
   <div class="authors sans">
     Von Simmons &nbsp;·&nbsp;
@@ -124,8 +124,15 @@ When two tropical cyclones come close, they begin to orbit a common centre. This
   <figure style="margin:0"><img class="light" src="figures/fig_orbit_law.png" alt="Orbit rate vs separation"><figcaption>Orbit rate against separation from four runs. Point-vortex theory gives d⁻²; true tracks give d⁻²·⁵ and camera tracks d⁻²·⁸, steeper, probably because the cores are finite and spread by viscosity.</figcaption></figure>
 </div>
 
+<h2>From arrows to understanding</h2>
+<p>A velocity field is thousands of arrows per frame, and nobody understands anything by staring at them. So we squeeze it down. <b>1.</b> Where the arrows curl, there's a vortex core; keep just the two core positions. <b>2.</b> Two cores are just a distance <i>d</i> and an angle θ. The angle grows steadily, and its slope is the pair's <b>spin rate</b>. <b>3.</b> Do that at four separations and the points fall on a curve: closer pairs spin faster, roughly as 1/<i>d</i>². Fitting that curve is the "find the equation" step, and the theory version, spin rate = (Γ₁+Γ₂)/(2π<i>d</i>²), even tells you how strong the vortices are. <b>4.</b> Now the spin rate is a clock to compare everything else against. In the simulation, pairs <b>escape when a background shear beats about 0.4 of their spin rate</b>, <b>merge when the cores are wider than about 0.2 of their separation</b> (at high Reynolds number), and a much weaker partner gets torn into a spiral arm. Each outcome is one ratio crossing a threshold. On a real bubble those thresholds are hypotheses to test.</p>
+<figure>
+  <img class="light" src="figures/fig_explainer.png" alt="Four panels: flow arrows over a frame, angle against time, spin rate against separation, outcomes against shear divided by spin rate">
+  <figcaption>The four steps on simulated camera frames. The camera sees the flow at about half its true speed, so its curve sits below the theory, but the shape and the outcome rule survive.</figcaption>
+</figure>
+
 <h2>Build one</h2>
-<p>A 6-inch pie pan, a half bubble, four self-limiting 12 V heater pads, an Arduino, a phone and a clear box. The core parts cost about <b>$45</b>, and about $108 with every upgrade. <b>It hasn't been built yet</b>, and the first bench test decides whether one pad makes one vortex.</p>
+<p>Built for a kitchen or a classroom, not a lab: a 6-inch pie pan, a half bubble, four self-limiting 12 V heater pads, an Arduino, a phone and a clear box. The core parts cost about <b>$45</b>, and about $108 with every upgrade. <b>It hasn't been built yet</b>, and the first bench test decides whether one pad makes one vortex. Before buying electronics you can practise with no wiring at all: a pie pan resting on a bowl of hot tap water.</p>
 <div class="two">
   <figure style="margin:0"><img class="light" src="figures/hw_side_view.png" alt="Side view of the rig"><figcaption>Side view, to scale.</figcaption></figure>
   <figure style="margin:0"><img class="light" src="figures/hw_wiring.png" alt="Wiring diagram"><figcaption>Wiring: two PWM heater channels, thermistors, knobs, a FIRE button and a sync LED.</figcaption></figure>
@@ -200,8 +207,8 @@ cd colliding_hurricanes
 
 <h2>Citation</h2>
 <pre><button class="copy sans" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('bib').innerText);this.textContent='Copied'">Copy</button><code id="bib" style="background:none;padding:0;color:inherit">@misc{collidinghurricanes2026,
-  title  = {Colliding Hurricanes: Two Timed Heat Pulses on a Soap Bubble,
-            Filmed by a Phone and Turned into Equations},
+  title  = {Emulating the Fujiwhara Effect by Colliding Vortices
+            on a Soap Bubble},
   author = {Simmons, Von and {Claude Opus 5.5}},
   year   = {2026},
   note   = {Perspective},

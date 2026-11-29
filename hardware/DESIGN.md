@@ -6,6 +6,25 @@ A classroom rig for making two vortices on a half soap bubble and steering them 
 
 Step-by-step assembly and a first-day lesson plan are in [`BUILD.md`](BUILD.md).
 
+## A kitchen rig, not a lab rig
+
+The bubble experiments this builds on were done with research equipment: a machined, temperature-controlled base, careful control of the surrounding air, and scientific cameras. Most schools can't buy or maintain that. This design aims for the other end. **If you can bake a pie and use a 3D printer, you can build it.**
+
+| Need | Lab version (approximate) | This rig |
+| --- | --- | --- |
+| Heating the base | Machined metal base held at a set temperature | Disposable pie pan and self-limiting 12 V heater pads that can't overheat |
+| Control | Lab temperature controller | A $5 Arduino, two knobs and a button |
+| Power | Bench supplies | A 12 V wall adapter. No mains wiring and no soldering. |
+| Draft shield | Enclosed setup | A clear storage box or cake dome |
+| Camera | Scientific camera | A phone on a stack of books |
+| Analysis | Custom lab code | The open pipeline in this repo, which runs on a laptop |
+| Parts | Machine shop, specialist suppliers | Grocery store, pharmacy (glycerin) and common online listings |
+| Printed part | None | One cradle, about 110 g of PETG. A cardboard template works too. |
+
+The lab column describes the general class of setup, not one paper's exact apparatus.
+
+There is also a **no-electronics Step 0** in [`BUILD.md`](BUILD.md#0-kitchen-warm-up-no-electronics): a bubble on a pie pan resting on a bowl of hot tap water. It heats the whole base at once, the way the published experiments do, so you can practise the soap recipe, the lighting and the filming before you build anything. Swapping the soap film for a thin oil layer on a water bath is another variant on the same pan (bom.csv, upgrade tier), useful for practising flow tracking on a surface that doesn't pop.
+
 ## The idea in one picture
 
 ![Side view](img/side_view.png)
