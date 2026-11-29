@@ -159,21 +159,22 @@ Mirror the same credit in `README.md`, `CITATION.cff`, the project page and the 
 
 The model is a clean, single-scroll project page in the style of Disney Research.
 
-1. Kicker ("Perspective · YEAR"), title, a one-line tagline
-2. Authors, including the AI collaborator credit
-3. Buttons: **Paper (PDF) · Video · Simulations · Inspirations · Code & build docs**
-4. A hero teaser figure with a caption
-5. Abstract
-6. Video, with a poster frame
-7. **Try it in your browser:** sim cards in *reverse* order, with the latest version featured and an explicit "Run →" call to action
-8. What we found (2–3 figures)
-9. Build one (cost, diagrams, link to `hardware/`)
-10. Use it with your AI agent (clone command and a one-line prompt)
-11. **Inspirations:** where the idea came from, clearly labeled as *not* this project's work. Embed the inspiring video, link the inspiring papers as cards, and show the original sketches or slides in a swipeable viewer with a PDF download. Credit third-party images in the caption.
-12. Related work to spark ideas (a short paragraph)
-13. A note on how this was made (one or two plain sentences on the origin, then who did what)
-14. Citation (BibTeX with a copy button)
-15. Footer: licenses, plus a link to the project page that inspired the style
+1. Kicker with the full release date ("Perspective · Month DD, YYYY"), title, a one-line tagline
+2. Authors, including the AI collaborator credit, with the footnotes under the byline
+3. A visible code link right under the authors ("Code: github.com/<org>/<repo>"), not only a button
+4. Buttons: **Paper (PDF) · Video · Simulations · Inspirations · Code & build docs**
+5. A hero teaser figure with a caption
+6. Abstract
+7. Video, with a poster frame
+8. **Try it in your browser:** sim cards in *reverse* order, with the latest version featured and an explicit "Run →" call to action
+9. What we found (2–3 figures)
+10. Build one (cost, diagrams, link to `hardware/`)
+11. Use it with your AI agent (clone command and a one-line prompt)
+12. **Inspirations:** where the idea came from, clearly labeled as *not* this project's work. Embed the inspiring video, link the inspiring papers as cards, and show the original sketches or slides in a swipeable viewer with a PDF download. Credit third-party images in the caption.
+13. Related work to spark ideas (a short paragraph)
+14. A note on how this was made (one or two plain sentences on the origin, then who did what)
+15. Citation (BibTeX with a copy button)
+16. Footer: licenses, plus a link to the project page that inspired the style
 
 **Style:** a calm palette (warm off-white, slate ink, one or two muted accents). Serif body text, sans-serif UI. Mobile-first. No frameworks.
 
@@ -255,6 +256,7 @@ Optional advice, so a reviewing agent can follow it or ignore it. It should make
 - [ ] `check_refs.py --online` passes in CI
 - [ ] No `TODO(author)` remains, or the ones that remain are intentional
 - [ ] The AI credit is consistent in the paper, README, CITATION.cff, site and video
+- [ ] The release date (month, day, year) and a link to the code appear on the project page, in the paper's first-page footer and in the BibTeX
 - [ ] Author footnotes give affiliation (or "Independent researcher") and point contact to the repo's issues page, and issues are enabled
 - [ ] The Pages deploy succeeded, and the site has been checked on a phone
 - [ ] `AGENTS.md` open questions match the paper

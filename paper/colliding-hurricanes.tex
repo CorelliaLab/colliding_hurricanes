@@ -21,11 +21,14 @@
 \title{\textbf{Emulating the Fujiwhara Effect\\ by Colliding Vortices on a Soap Bubble}\\[4pt]
 \large A perspective, not a result}
 \author{Von Simmons\thanks{Independent researcher. Contact: open an issue at \url{https://github.com/CorelliaLab/colliding_hurricanes/issues}.}
-\qquad Claude Opus 5.5\thanks{Anthropic. AI collaborator: implementation (simulation, pipeline, sweeps, hardware design, figures, video, drafting, site).}}
-\date{November 2026}
+\qquad Claude Opus 5.5\thanks{Anthropic. AI collaborator: implementation, medium reasoning effort (simulation, pipeline, sweeps, hardware design, figures, video, drafting, site).}}
+\date{November 28, 2026}
+\usepackage{fancyhdr}
+\fancypagestyle{first}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}\fancyfoot[L]{\footnotesize Perspective, November 28, 2026. Project page: \url{https://corellialab.github.io/colliding_hurricanes/}\\ Code: \url{https://github.com/CorelliaLab/colliding_hurricanes}}}
 
 \begin{document}
 \maketitle
+\thispagestyle{first}
 
 \begin{abstract}
 When two tropical cyclones come within about a thousand kilometres of each other, they begin to orbit a common centre. This is the Fujiwhara effect~\cite{fujiwhara1921,lander1993}. The pair then merges, one shreds the other, or they part again. Kellay and co-workers showed that a heated half soap bubble grows isolated vortices whose statistics resemble hurricanes~\cite{seychelles2008,meuel2013}. We ask whether a \$50 classroom version of that experiment could \emph{launch} two vortices on demand and collide them, so that high-school students can map which conditions give which outcome. This perspective packages the groundwork. It contains a low-resolution vortex-pair simulation that runs in a browser; spoofed thin-film ``camera'' frames rendered from it; a deterministic pipeline that posterizes frames, recovers velocity fields by optical flow, tracks vortex cores and fits equations by sparse regression; outcome maps from \nNRuns\ simulations; and a buildable rig design costing about \$\nBomCore. In the simulation the merger threshold matches the classical criterion at high Reynolds number, and viscosity moves it a long way. A background shear is enough to make an orbiting pair escape. From camera frames alone, the pipeline labels all \nOutcomeTotal\ showcase runs correctly and recovers an orbit law close to the simulation's own (orbit rate $\propto d^{\nOrbitExpCam}$ against $d^{\nOrbitExpTruth}$; point-vortex theory gives $d^{-2}$). It sees only \nGainMin--\nGainMax\% of the true flow speed, however, and it cannot recover the vorticity equation. We explain why. Nothing has touched a real bubble yet. This is a perspective, not a result.
@@ -220,7 +223,7 @@ A two-vortex toy reproduces the textbook merger threshold and shows how strongly
 
 \section*{Note on AI collaboration}
 \textbf{Human (V.S.):} the idea, its origin as a proposal for a student research group, the budget and classroom constraints, the seven tasks, and the decisions on scope.
-\textbf{AI (Claude Opus 5.5, Anthropic):} the implementation, meaning the simulation, spoofed rendering, pipeline, sweeps, figures, rig design (CAD, wiring, firmware, bill of materials, build guide), this draft and the site.
+\textbf{AI (Claude Opus 5.5, Anthropic, medium reasoning effort):} the implementation, meaning the simulation, spoofed rendering, pipeline, sweeps, figures, rig design (CAD, wiring, firmware, bill of materials, build guide), this draft and the site.
 \textbf{How:} in one evening of conversation, starting from the original proposal slides.
 \textbf{Why it matters:} prototyping this cheaply changes which shelved ideas are worth sharing. This one went from slides to a runnable, buildable package in a single session.
 

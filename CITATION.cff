@@ -5,9 +5,9 @@ type: software
 license: MIT
 repository-code: "https://github.com/CorelliaLab/colliding_hurricanes"
 url: "https://corellialab.github.io/colliding_hurricanes/"
-date-released: 2026-11-29
+date-released: 2026-11-28
 authors:
   - family-names: "Simmons"
     given-names: "Von"
     affiliation: "Independent researcher"
-  - name: "Claude Opus 5.5 (Anthropic), AI collaborator: implementation"
+  - name: "Claude Opus 5.5 (Anthropic), AI collaborator: implementation, medium reasoning effort"

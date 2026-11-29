@@ -230,7 +230,7 @@ def main():
         law_segment(wr)
         rule_segment(wr)
         card(wr, "A $45 classroom rig, a phone, and open code",
-             "Von Simmons · Claude Opus 5.5 (Anthropic), AI collaborator\ngithub.com/CorelliaLab/colliding_hurricanes", secs=4)
+             "Von Simmons · Claude Opus 5.5 (Anthropic), AI collaborator, medium reasoning effort\nNovember 28, 2026 · github.com/CorelliaLab/colliding_hurricanes", secs=4)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", f"{d}/f_%05d.png",
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26", "-preset", "slow",
                         "-movflags", "+faststart", str(out)], check=True)
