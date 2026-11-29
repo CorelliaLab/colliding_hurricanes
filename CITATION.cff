@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If this project sparks something for you, please cite it."
+title: "Colliding Hurricanes: a classroom soap-bubble rig and open pipeline for the Fujiwhara effect"
+type: software
+license: MIT
+repository-code: "https://github.com/CorelliaLab/colliding_hurricanes"
+url: "https://corellialab.github.io/colliding_hurricanes/"
+date-released: 2026-11-29
+authors:
+  - family-names: "Simmons"
+    given-names: "Von"
+  - name: "Claude Opus 5.5 (Anthropic), AI collaborator: implementation"

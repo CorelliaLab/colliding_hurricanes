@@ -1,0 +1,223 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper,textwidth=5.5in,textheight=9in,top=1in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{microtype}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor={rgb:red,0.18;green,0.56;blue,0.53}]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=1.3em}
+\setlength{\parskip}{3pt}
+\input{numbers}
+
+\title{\textbf{Colliding Hurricanes: Two Timed Heat Pulses on a Soap Bubble,\\ Filmed by a Phone and Turned into Equations}\\[4pt]
+\large A perspective, not a result}
+\author{Von Simmons\thanks{\texttt{TODO(author)}: affiliation and contact.}
+\and Claude Opus 5.5 (Anthropic)\thanks{AI collaborator: implementation (simulation, pipeline, sweeps, hardware design, figures, drafting, site).}}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When two tropical cyclones come within about a thousand kilometres of each other, they begin to orbit a common centre. This is the Fujiwhara effect~\cite{fujiwhara1921,lander1993}. The pair then merges, one shreds the other, or they part again. Kellay and co-workers showed that a heated half soap bubble grows isolated vortices whose statistics resemble hurricanes~\cite{seychelles2008,meuel2013}. We ask whether a \$50 classroom version of that experiment could \emph{launch} two vortices on demand and collide them, so that high-school students can map which conditions give which outcome. This perspective packages the groundwork. It contains a low-resolution vortex-pair simulation that runs in a browser; spoofed thin-film ``camera'' frames rendered from it; a deterministic pipeline that posterizes frames, recovers velocity fields by optical flow, tracks vortex cores and fits equations by sparse regression; outcome maps from \nNRuns\ simulations; and a buildable rig design costing about \$\nBomCore. In the simulation the merger threshold matches the classical criterion at high Reynolds number, and viscosity moves it a long way. A background shear is enough to make an orbiting pair escape. From camera frames alone, the pipeline recovers the point-vortex orbit law with exponent \nOrbitExpCam\ (theory: $-2$). It does \emph{not} recover the vorticity equation, and we explain why. Nothing has touched a real bubble yet. This is a perspective, not a result.
+\end{abstract}
+
+\section{Introduction}
+
+In March 2026 one of us (V.S.) proposed a small research group to some students: form vortices on a soap bubble, collide them, and photograph the result. We hoped to observe the Fujiwhara effect experimentally instead of simulating it. The plan, with its roadmap and reading list, is reproduced in \texttt{media/inspiration/}. The group didn't come together, and the idea went on the shelf. The constraints are what make it worth reviving: a rig for about \$50 (at most \$150), simple enough for a high-school teacher to rebuild, and real research questions in fluid dynamics, dynamical systems and meteorology for students with no background.
+
+Two things sparked the idea, and both are \emph{inspiration, not part of this work}. The first is Kellay's group's heated soap bubbles~\cite{seychelles2008,meuel2013,kellay2017}, whose vortices wander like storms. The second is the popular demonstration of a ``hurricane on a bubble''~\cite{physicsgirl}.
+
+This perspective contributes artifacts, not claims:
+\begin{enumerate}
+\item \texttt{sims/v1-vortex-pair.html}: a two-vortex Navier--Stokes toy with sliders, a spoofed bubble view and a live outcome label.
+\item Spoofed frames and true fields for showcase runs (\texttt{experiments/record.mjs}).
+\item A deterministic pipeline (\texttt{pipeline/}) from frames to posterized images, vector fields, vortex tracks and fitted equations, plus a command-line tool for real videos.
+\item Outcome maps over strength ratio, background shear and Reynolds number (\texttt{experiments/run\_sweeps.mjs}).
+\item A rig design with CAD, wiring, firmware, a bill of materials and a teacher's guide (\texttt{hardware/}).
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_teaser.png}
+\caption{The four outcomes in the simulation. Top: the spoofed camera frame, with film thickness rendered as thin-film interference colour. Bottom: the true vorticity at the same instant. Time is in point-vortex orbit periods $T=4\pi^2 d_0^2/(\Gamma_1+\Gamma_2)$.}
+\label{fig:teaser}
+\end{figure}
+
+\section{Related work to spark your imagination}
+
+\textbf{Here are some related works that might spark your imagination.}
+Fujiwhara's 1921 paper~\cite{fujiwhara1921} is still fun to read for its confidence. Lander and Holland~\cite{lander1993} catalogued real binary cyclones into approach, capture, mutual orbit, then merger or escape. Prieto et al.~\cite{prieto2003} turned that into a classification of binary vortex interactions, which is close in spirit to our outcome maps.
+
+On the fluid-dynamics side, Melander, Zabusky and McWilliams~\cite{melander1988} explained \emph{why} equal vortices merge below a critical separation. Meunier et al.~\cite{meunier2002,meunier2005} measured the criterion, core radius over separation $a/b \approx 0.24$ for Gaussian vortices, and separated convective from viscous merger. Dritschel and Waugh~\cite{dritschel1992} classified unequal pairs into elastic interaction, straining out and merger. Mariotti, Legras and Dritschel~\cite{mariotti1994} showed how smooth vortices erode under strain, which is the mechanism behind one of our surprises (\S\ref{sec:emerged}).
+
+Soap films have been a two-dimensional fluids laboratory since Couder et al.~\cite{couder1989}. Kellay reviews the bubble experiments~\cite{kellay2017}. For turning pictures into physics, Horn--Schunck optical flow~\cite{horn1981}, the Okubo--Weiss criterion~\cite{okubo1970,weiss1991} and sparse identification of dynamics (SINDy, PDE-FIND)~\cite{brunton2016,rudy2017} are the tools we used. Each is old enough, or simple enough, to explain to a teenager.
+
+We wrote the simulation and pipeline from first principles and checked them against this literature afterwards.
+
+\section{The core mechanism}
+
+\subsection{The simulation}
+The flow is two-dimensional, incompressible and viscous, in vorticity form on a doubly periodic $2\pi\times2\pi$ box:
+\begin{equation}
+\partial_t\omega + \mathbf{u}\cdot\nabla\omega = \nu\nabla^2\omega + F,\qquad \mathbf{u}=(\partial_y\psi,-\partial_x\psi),\quad \omega=-\nabla^2\psi .
+\label{eq:ns}
+\end{equation}
+Two Gaussian vortices $\omega_i=\Gamma_i/(\pi a_i^2)\,e^{-r^2/a_i^2}$ start a distance $d_0$ apart. An optional steering flow $U(y)=-s\sin y$ is held steady by $F=\nu\,\omega_{\rm bg}$, so the background shear at the pair is $\mathrm{d}U/\mathrm{d}y=s$. The solver is pseudo-spectral on a $64^2$ grid, with integrating-factor RK4 and an exponential filter~\cite{hou2007}. One orbit takes a few seconds in a phone browser (\texttt{step()} in the engine block).
+
+The \emph{outcome} is latched by rules on the tracked cores (\texttt{classify()}):
+\emph{escape} if the separation exceeds $1.5\,d_0$;
+\emph{inelastic} if one core remains, or the cores stay closer than $0.3\,d_0$, for half an orbit period;
+otherwise \emph{orbit} at the horizon of three periods.
+An inelastic event is called \emph{merger} if the survivor absorbed at least half of the weaker vortex's circulation, and \emph{straining out} otherwise.
+These map onto the proposal's three outcomes: inelastic collision, elastic collision and orbiting.
+
+\textbf{Back-of-envelope.} Two point vortices orbit at
+\begin{equation}
+\dot\theta = \frac{\Gamma_1+\Gamma_2}{2\pi d^2}
+\label{eq:orbit}
+\end{equation}
+with constant $d$. Equal Gaussian vortices merge convectively once $a/d \gtrsim 0.24$~\cite{meunier2002}. Viscosity grows cores as $a^2(t)=a_0^2+4\nu t$, so a pair that starts below the threshold can drift over it. We check both predictions below.
+
+\subsection{Spoofed frames}
+Real bubbles show flow through colour: a film of thickness $h$ reflects $R(\lambda)\propto\sin^2(2\pi n h/\lambda)$. We advect a backward flow map at $192^2$ pixels and set $h=h_0(\mathbf{X}_0)$, where $h_0$ is a smooth seeded pattern plus fine marbling. We integrate $R$ against analytic CIE colour-matching functions~\cite{wyman2013}, then add vignetting, a glare spot and sensor noise (\texttt{render()}). Figure~\ref{fig:teaser} (top) shows the result.
+
+\subsection{How the pipeline works}
+\textbf{In plain words:} reduce each frame to a few colour bands, watch how the bands move between frames, turn that motion into a velocity field, find the spinning spots, follow them, and ask which simple equation best explains how they move.
+
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{Posterize} (\texttt{posterize.py}). A $K=8$ colour palette is fitted once by $k$-means, with a deterministic initialisation from luminance quantiles, and applied to every frame. Fixing the palette means a colour band keeps its label over time.
+\item \textbf{Vector field} (\texttt{flow.py}). Multichannel Horn--Schunck~\cite{horn1981} minimises
+$\sum_c (I^c_x u + I^c_y v + I^c_t)^2 + \alpha^2(|\nabla u|^2+|\nabla v|^2)$
+over a 3-level pyramid with warping. It uses $\alpha=0.15$ and fixed iteration counts, and has no randomness.
+\item \textbf{Structures} (\texttt{vortices.py}). Vorticity $\omega=v_x-u_y$ and Okubo--Weiss $W=s_n^2+s_s^2-\omega^2$~\cite{okubo1970,weiss1991}. Cores are maxima of $\omega$ smoothed over 3 frames and 3\,px. Identities follow by gated nearest assignment.
+\item \textbf{Equations} (\texttt{sindy.py}). Sequentially thresholded least squares~\cite{brunton2016} fits (a) $\dot\theta=\sum_p c_p d^p$ for $p\in\{-3,\dots,1\}$ and (b) $\omega_t=\sum_i c_i\,\Theta_i$ over $\{\omega,\,u\omega_x,\,v\omega_y,\,\nabla^2\omega,\,\omega_x,\,\omega_y\}$~\cite{rudy2017}.
+\end{enumerate}
+\textbf{Where the errors come from.} Optical flow sees motion only \emph{across} colour bands (the aperture problem). Inside a vortex core the film rotates almost rigidly and often carries a single colour, so the flow there is filled in by the smoothness term. That biases the core's vorticity low and its position noisy. Then $\omega$ is a derivative of a noisy field, and $\omega_t$ and $\nabla^2\omega$ are derivatives of that, so the noise compounds at each step.
+
+\section{What emerged}
+\label{sec:emerged}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_outcome_maps.png}
+\caption{Outcome maps from \nNRuns\ simulations. The dashed line marks the convective merger criterion $a/d_0=0.24$~\cite{meunier2002}. (A) Weak partners are strained out rather than merged. (B) Background shear with vorticity opposite to the pair (positive $s$) makes it escape, and shear with the same sign drives it to merge. (C) Lower Reynolds number moves the merger threshold to much wider separations within the three-period horizon.}
+\label{fig:maps}
+\end{figure}
+
+\textbf{The merger threshold is right at high Reynolds number, and viscosity moves it a lot} (Fig.~\ref{fig:maps}C). At $\mathrm{Re}=\Gamma_1/\nu=\nReHigh$ the first inelastic outcome appears at $a/d_0=\nCritHighRe$, close to the measured 0.24. At $\mathrm{Re}=8000$ it is at \nCritMidRe. At $\mathrm{Re}=\nReLow$ every pair we tried merged within three periods. For a real bubble, whose film Reynolds numbers are modest~\cite{kellay2017}, this suggests that \emph{core size and film viscosity are knobs as important as separation}.
+
+\textbf{Weak vortices get strained out} (Fig.~\ref{fig:maps}A). At $a/d_0=0.24$ the weaker vortex is torn into a spiral arm for strength ratios up to \nRatioStrain, and is absorbed (merger) from \nRatioMerge\ upward. We also found that a weak vortex is eroded even when it starts well apart, a slow combination of strain and viscosity~\cite{mariotti1994}. The engine's tracker had to learn to tell this apart from plain viscous decay (\S\ref{sec:lessons}).
+
+\textbf{Escape needs a push} (Fig.~\ref{fig:maps}B). With no background flow an equal pair never escapes. It orbits until viscosity merges it. Opposing shear made \nFracEscPos\% of the positive-shear runs escape, starting from $s=\nShearEscMin$. Same-sign shear made \nFracInelNeg\% of the negative-shear runs inelastic. On a bubble, the analogue of $s$ would be the mean convection or a slow rotation of the base (open question~4).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_pipeline.png}
+\caption{The pipeline on a merger frame: spoofed frame, fixed-palette posterization, Horn--Schunck flow with its vorticity, and the truth on the same colour scale.}
+\label{fig:pipeline}
+\end{figure}
+
+\textbf{From colours to velocity.} On the merger run the median relative RMS velocity error is \nFlowPostMerger\% from posterized frames and \nFlowRawMerger\% from raw frames. The median correlation between camera-derived and true vorticity is \nWcorrPostMerger\ (posterized) and \nWcorrRawMerger\ (raw); see Figs.~\ref{fig:pipeline} and \ref{fig:flowerr}. Posterizing therefore costs little: the band edges carry most of the motion information. On the orbit run the errors are \nFlowPostOrbit\% with marbled film and \nFlowPostPlain\% with a plain film. Core positions are off by a median of \nCoreErrOrbit\ core radii. Applied to camera tracks, the engine's outcome rules agree with the truth in \nOutcomeMatch\ of \nOutcomeTotal\ showcase runs.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_flow_error.png}
+\caption{Velocity error (A) and vorticity agreement (B) against time for three runs, from posterized and raw frames.}
+\label{fig:flowerr}
+\end{figure}
+
+\textbf{From tracks to an equation.} We pooled camera tracks from four orbiting pairs with $d_0=1.2$ to $2.1$. A power-law fit gives $\dot\theta = \nOrbitPreCam\, d^{\nOrbitExpCam}$. The simulation's own tracker gives $\nOrbitPreTruth\, d^{\nOrbitExpTruth}$, and Eq.~\eqref{eq:orbit} predicts $\nTheoryCoef\, d^{-2}$ (Fig.~\ref{fig:orbitlaw}). The prefactor is lower than the point-vortex value because finite cores and the periodic box reduce the effective circulation. The sparse fit over five powers of $d$ is less clean. Over this narrow range of $d$ the library terms are nearly collinear, which is a useful lesson in itself: \emph{the experiment has to span a wide range of the variable you want a law for}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/fig_orbit_law.png}
+\caption{Orbit rate against separation from camera tracks, the simulation's tracker, and the point-vortex law.}
+\label{fig:orbitlaw}
+\end{figure}
+
+\textbf{The vorticity equation is out of reach from the camera (for now).} Using the \emph{true} fields, sparse regression returns $\omega_t = \nPdeUwxTruth\,u\omega_x \nPdeVwyTruth\,v\omega_y + \nPdeLapTruth\,\nabla^2\omega$ ($R^2=\nPdeRsqTruth$; true $\nu=\nNuTrue$). From \emph{camera} fields it returns coefficients \nPdeUwxCam, \nPdeVwyCam\ and \nPdeLapCam\ with $R^2=\nPdeRsqCam$. Second derivatives of an optical-flow vorticity are mostly noise.
+
+\section{Lessons from building it}
+\label{sec:lessons}
+\begin{enumerate}
+\item \textbf{RK2 blew up.} The first solver used integrating-factor RK2. Peak vorticity \emph{grew}, which can't happen in 2D viscous flow. RK2's stability region doesn't contain the imaginary axis, which is where pure advection lives. Switching to RK4 fixed it.
+\item \textbf{Viscous decay looked like straining out.} The first tracker declared a vortex destroyed when its peak fell below a fixed fraction of its initial value, so slow diffusion counted as destruction. The threshold now follows the viscous decay a lone Gaussian would have, $a_0^2/(a_0^2+4\nu t)$.
+\item \textbf{The circulation bookkeeping was fragile.} Telling merger from straining out means measuring how much of the weak vortex the survivor absorbed. Our measure (circulation within $2a_m$ of the survivor, with the periodic box's zero mode added back) is reasonable but soft near the boundary (open question~5).
+\item \textbf{The ``camera'' was too slow.} Our first recordings moved the film up to 13\,px per frame near the cores, and optical flow failed. Recording at a fixed interval small enough that the fastest film moves a few pixels per frame fixed it. The same rule sets the phone's frame rate in the rig.
+\item \textbf{Uniform cores are invisible.} A vortex core rotates rigidly and often keeps one colour, so optical flow can't see its spin. Adding fine marbling to the film, as real films have, helped (orbit run: \nFlowPostOrbit\% vs.\ \nFlowPostPlain\% error).
+\end{enumerate}
+
+\section{Extensions}
+\texttt{pipeline/cli.py} runs the same deterministic steps on any folder of video frames. It writes posterized frames, flow and vorticity images, a \texttt{tracks.csv} file and an orbit-rate report that inverts Eq.~\eqref{eq:orbit} into a circulation estimate. This is what a class would run on its own videos.
+
+\section{A buildable starting point}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.48\linewidth]{figures/hw_side_view.png}\hfill
+\includegraphics[width=0.48\linewidth]{figures/hw_cad_cradle.png}
+\caption{The proposed rig (left, side view to scale) and its printed cradle (right). Four 12\,V PTC heater pads sit under a pie pan at 0, 60, 90 and 120$^\circ$. Pad 0$^\circ$ and one selected pad launch two warm plumes that rise and converge near the bubble's pole.}
+\label{fig:rig}
+\end{figure}
+The rig (Fig.~\ref{fig:rig}; \texttt{hardware/}) is a 6-inch aluminium pie pan holding a half bubble about 10\,cm across, sitting on a printed cradle with four self-limiting 12\,V PTC heater pads. An Arduino Nano drives two pads through logic-level MOSFETs, logs two thermistors, and flashes a sync LED that the phone sees. A clear box blocks drafts, and a ring light or diffused lamp gives the interference colours. The core parts cost about \$\nBomCore. Every upgrade (ring light, tripod, turntable for background rotation, air jets, thermocouple, water/oil bath) brings it to about \$\nBomAll. Prices are estimates.
+
+The hypothesis is that pad azimuth sets the separation, the power ratio sets the strength ratio, and launch length sets the core size. \textbf{The key risk} is that a local plume makes a vortex \emph{pair} of opposite sign rather than one vortex. That is the first bench test, and \texttt{hardware/DESIGN.md} lists the rest.
+
+\section{Limitations and open questions}
+The simulation is flat, periodic and two-dimensional. The bubble is a curved, stratified, thermally driven film whose thickness feeds back on its flow. The spoofed frames are only as realistic as our rendering. The rig is unbuilt, and every rig-to-simulation mapping is a hypothesis. The sweeps use one seed and one horizon, and the merger/straining-out split is soft near its boundary.
+\begin{enumerate}
+\item Does a single heater pad make a single vortex?
+\item Rig-to-sim calibration: how do pad azimuth, power ratio and launch length map onto $d_0$, $\Gamma_2/\Gamma_1$ and $a$?
+\item Curvature: port the engine to a spherical cap, and un-project the dome view.
+\item What plays the role of the background shear on a bubble?
+\item A sharper merger/straining-out measure.
+\item Optical flow that copes with uniformly coloured cores.
+\item Recovering the vorticity equation, and a viscous orbit law, from real clips.
+\item Are real outcomes repeatable, or sensitive to tiny changes in the launch?
+\end{enumerate}
+
+\section{Conclusion}
+A two-vortex toy reproduces the textbook merger threshold and shows how strongly viscosity, strength ratio and background shear reshape the Fujiwhara outcomes. A deterministic, numpy-only pipeline can recover the orbit law from spoofed bubble video, though not yet the full vorticity equation. A \$\nBomCore\ rig is designed to test all of this on a real bubble. The next step is to build it and fire one pad.
+
+\section*{Note on AI collaboration}
+\textbf{Human (V.S.):} the idea, its origin as a student research group, the budget and classroom constraints, the seven tasks, and the decisions on scope.
+\textbf{AI (Claude Opus 5.5, Anthropic):} the implementation, meaning the simulation, spoofed rendering, pipeline, sweeps, figures, rig design (CAD, wiring, firmware, bill of materials, build guide), this draft and the site.
+\textbf{How:} in one evening of conversation, starting from the original proposal slides.
+\textbf{Why it matters:} prototyping this cheaply changes which shelved ideas are worth sharing. This one went from slides to a runnable, buildable package in a single session.
+
+\section*{Acknowledgments}
+\texttt{TODO(author)}: thank the students from the original group if they agree to be named.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\appendix
+\section{Default parameters}
+\begin{tabular}{lll}
+\toprule
+Name & Default & Meaning\\
+\midrule
+\texttt{N} & 64 & spectral grid\\
+\texttt{R} & 192 & spoofed-frame resolution\\
+\texttt{G1}, \texttt{ratio} & 20, 1 & circulation of vortex 1; $\Gamma_2/\Gamma_1$\\
+\texttt{a1}, \texttt{a2} & 0.25 & Gaussian core radii\\
+\texttt{d0} & 1.2 & initial separation\\
+\texttt{shear} & 0 & background $\mathrm{d}U/\mathrm{d}y$ at the pair\\
+\texttt{Re} & 10\,000 & $\Gamma_1/\nu$\\
+\texttt{orbits} & 5 (sweeps: 3) & horizon in point-vortex periods\\
+\texttt{texture} & 12\,nm & fine film marbling\\
+\bottomrule
+\end{tabular}
+
+\section{Using this repository with an AI agent}
+Clone \url{https://github.com/CorelliaLab/colliding_hurricanes} and give your agent \texttt{AGENTS.md} as its brief. A good first prompt is: \emph{``Read AGENTS.md, run the ratio sweep and regenerate Fig.~3, then add a four-vortex (two dipoles) mode to the engine.''}
+
+\end{document}

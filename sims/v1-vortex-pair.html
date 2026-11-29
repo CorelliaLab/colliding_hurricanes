@@ -78,6 +78,7 @@ const DEFAULTS = {
   track: 4,     // track cores every `track` steps
   seed: 1,      // seeds film pattern and camera noise
   spoof: 1,     // camera noise, vignette and glare on rendered frames
+  texture: 12,  // amplitude (nm) of fine film marbling; 0 gives a plain film
 };
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -197,7 +198,11 @@ function create(params) {
   // Film thickness: a backward flow map at render resolution, h(x,t) = h0(X0(x,t)).
   const rnd = mulberry32(P.seed * 9973 + 7);
   const ph = [0, 0, 0, 0, 0].map(() => TAU * rnd());
-  const h0 = (X, Y) => 400 + 190 * Math.cos(Y + 0.3 * Math.sin(X + ph[0])) + 55 * Math.sin(2 * X + 1.3 * Math.cos(3 * Y + ph[1]))
+  // Fine marbling (texture > 0): real films carry small thickness variations everywhere, and
+  // optical flow needs them, because a uniformly coloured vortex core shows no motion.
+  const tk = [0, 1, 2, 3, 4, 5].map(i => ({ kx: Math.round(9 + 9 * rnd()) * (rnd() < 0.5 ? -1 : 1), ky: Math.round(9 + 9 * rnd()), p: TAU * rnd() }));
+  const tex = (X, Y) => { let s = 0; for (const q of tk) s += Math.sin(q.kx * X + q.ky * Y + q.p); return s; };
+  const h0 = (X, Y) => P.texture * tex(X, Y) + 400 + 190 * Math.cos(Y + 0.3 * Math.sin(X + ph[0])) + 55 * Math.sin(2 * X + 1.3 * Math.cos(3 * Y + ph[1]))
     + 30 * Math.sin(4 * Y + 2 * Math.sin(3 * X + ph[2])) + 14 * Math.sin(7 * X + 5 * Y + ph[3]) + 7 * Math.sin(11 * X - 9 * Y + ph[4]);
   const DX = new Float32Array(RR), DY = new Float32Array(RR), TX = new Float32Array(RR), TY = new Float32Array(RR);
   const mod = (a, m) => ((a % m) + m) % m;
@@ -223,12 +228,17 @@ function create(params) {
   const hist = [];
   let A = null, B = null, escaped = false, frame = 0, closeSince = -1, merged = false, tDecided = -1;
   const wphys = new Float64Array(NN), wtmp = new Float64Array(NN);
+  const wp1 = Math.abs(P.G1) / (Math.PI * P.a1 * P.a1), wp2 = Math.abs(G2) / (Math.PI * P.a2 * P.a2);
+  const wWeak0 = Math.min(wp1, wp2), aWeak = wp1 <= wp2 ? P.a1 : P.a2;
   function vortField() { wphys.set(Wr); wtmp.set(Wi); fft2(wphys, wtmp, true); for (let k = 0; k < NN; k++) wphys[k] -= WBG[k]; return wphys; }
   const pdist = (a, b) => { let d = a - b; d -= L * Math.round(d / L); return d; };
   function findCores() {
     const w = vortField(); let gmax = 0;
     for (let k = 0; k < NN; k++) if (sg * w[k] > gmax) gmax = sg * w[k];
-    const thr = 0.2 * gmax, pk = [];
+    // A core is alive while its peak exceeds 25% of what pure viscous spreading would leave
+    // of the weaker vortex's initial peak, so slow diffusion alone never counts as destruction.
+    const visc = aWeak * aWeak / (aWeak * aWeak + 4 * nu * sim.t);
+    const thr = Math.max(0.05 * gmax, 0.25 * wWeak0 * visc), pk = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const v = sg * w[j * N + i]; if (v < thr) continue; let ok = true;
       for (let dj = -1; dj <= 1 && ok; dj++) for (let di = -1; di <= 1; di++) {
@@ -247,7 +257,7 @@ function create(params) {
       return { x: (c.i + sx / sw) * dx, y: (c.j + sy / sw) * dx, w: sg * c.v, G: 0 };
     });
     if (cores.length) { // core circulation: positive vorticity within rc of its nearest core (filaments excluded)
-      const am = Math.max(P.a1, P.a2), rc2 = 4 * (am * am + 4 * nu * sim.t);
+      const am = Math.max(P.a1, P.a2), rc2 = 6.25 * (am * am + 4 * nu * sim.t); // rc = 2.5 a(t)
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const v = sg * w[j * N + i]; if (v <= 0) continue;
         let best = 0, bd = 1e9;
@@ -261,7 +271,7 @@ function create(params) {
     const cs = findCores();
     const unwrap = (c, ref) => ({ ...c, x: ref.x + pdist(c.x, ref.x), y: ref.y + pdist(c.y, ref.y) });
     if (!A) { A = { x: x1, y: cy }; B = { x: x2, y: cy }; }
-    let a, b, n = cs.filter(c => c.w > 0.2 * (cs[0] ? cs[0].w : 0)).length;
+    let a, b, n = cs.length;
     if (cs.length >= 2) {
       const c0 = unwrap(cs[0], A), c1 = unwrap(cs[1], B), c0b = unwrap(cs[0], B), c1a = unwrap(cs[1], A);
       const s1 = (c0.x - A.x) ** 2 + (c0.y - A.y) ** 2 + (c1.x - B.x) ** 2 + (c1.y - B.y) ** 2;
@@ -281,13 +291,29 @@ function create(params) {
     hist.push(e); return e;
   }
 
+  function survivorCirculation() {
+    const w = vortField(), off = Gtot / (L * L); // add back the zero-mode removed by the periodic box
+    let best = 0, bi = 0, bj = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = sg * w[j * N + i]; if (v > best) { best = v; bi = i; bj = j; } }
+    const rs2 = 4 * (P.a1 * P.a1 + P.a2 * P.a2 + 4 * nu * sim.t);
+    let G = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const r2 = pdist(i * dx, bi * dx) ** 2 + pdist(j * dx, bj * dx) ** 2;
+      if (r2 < rs2) G += sg * (w[j * N + i] + off) * dx * dx;
+    }
+    return G;
+  }
+
   function classify() {
     const last = hist[hist.length - 1]; if (!last) return { outcome: 'none' };
     // Merger vs straining-out (after Dritschel & Waugh 1992): did the survivor absorb at least
-    // half of the weaker vortex's core circulation? Uses measured core circulations at t = 0.
-    const h0 = hist[0], Gb = Math.max(h0.GA, h0.GB), Gs = Math.min(h0.GA, h0.GB);
-    const gamma = (Math.max(last.GA, last.GB) - Gb) / (Gs || 1e-9);
-    const turned = Math.abs(last.th - hist[0].th) / TAU;
+    // half of the weaker vortex's circulation? gamma = (G_surv - G_big) / G_small, where G_surv is
+    // the circulation within 2 a_m of the strongest peak, a_m^2 = a1^2 + a2^2 + 4 nu t (the size of
+    // a merged Gaussian core). A soft measure: filaments inside that disc count as absorbed.
+    const Gb = Math.max(Math.abs(P.G1), Math.abs(G2)), Gs = Math.min(Math.abs(P.G1), Math.abs(G2));
+    const gamma = (survivorCirculation() - Gb) / (Gs || 1e-9);
+    let lastPair = last; for (let i = hist.length - 1; i >= 0; i--) if (hist[i].n >= 2) { lastPair = hist[i]; break; }
+    const turned = Math.abs(lastPair.th - hist[0].th) / TAU; // turns completed while two cores existed
     let outcome;
     if (escaped) outcome = 'escape';
     else if (merged) outcome = gamma >= 0.5 ? 'merger' : 'straining-out';
@@ -351,7 +377,7 @@ function create(params) {
   }
 
   const sim = { P, N, R, dx, dr, nu, torb, tEnd, t: 0, steps: 0, film: true, step, fields, render, classify, hist, track,
-    get done() { return sim.t >= tEnd; }, get escaped() { return escaped; }, get decided() { return escaped || merged; }, filmThickness(p, q) { const k = q * R + p; return h0((p + 0.5) * dr + DX[k], (q + 0.5) * dr + DY[k]); } };
+    get done() { return sim.t >= tEnd; }, get escaped() { return escaped; }, get decided() { return escaped || merged; }, get tDecided() { return tDecided; }, filmThickness(p, q) { const k = q * R + p; return h0((p + 0.5) * dr + DX[k], (q + 0.5) * dr + DY[k]); } };
   track();
   return sim;
 }
@@ -376,7 +402,7 @@ const SL = [
 const PRESETS = {
   Orbit: { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 0, Re: 20000 },
   Merger: { ratio: 1, d0: 0.9, a1: 0.28, a2: 0.28, shear: 0, Re: 10000 },
-  'Straining out': { ratio: 0.35, d0: 0.9, a1: 0.3, a2: 0.3, shear: 0, Re: 10000 },
+  'Straining out': { ratio: 0.2, d0: 1.2, a1: 0.28, a2: 0.28, shear: 0, Re: 10000 },
   Escape: { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 4, Re: 20000 },
 };
 const st = Object.assign({}, Engine.DEFAULTS, PRESETS.Orbit, { speed: 3 });

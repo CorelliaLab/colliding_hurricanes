@@ -1,0 +1,16 @@
+{
+ "orbit": {
+  "case": "orbit",
+  "frames": 96,
+  "outcome_truth": "orbit",
+  "flow_rel_rms_post_median": 0.5425668340237687,
+  "flow_rel_rms_raw_median": 0.5390809943272385,
+  "vort_corr_post_median": 0.3494867591953885,
+  "vort_corr_raw_median": 0.36815779690149786,
+  "core_pos_err_median": 0.5947047367445322,
+  "core_pos_err_in_core_radii": 2.3788189469781287,
+  "frames_with_two_cores_est": 72,
+  "frames_with_two_cores_truth": 95,
+  "outcome_est": "escape"
+ }
+}

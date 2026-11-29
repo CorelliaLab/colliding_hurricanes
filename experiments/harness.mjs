@@ -20,14 +20,17 @@ export function loadEngine(file = SIM) {
   return ctx.Engine;
 }
 
-// Run one simulation to its horizon (or until escape). Returns classification and the track history.
-export function runCase(Engine, params, { film = false, stopOnEscape = true, onStep } = {}) {
+// Run one simulation to its horizon (or until the outcome is decided). Returns classification and the track history.
+export function runCase(Engine, params, { film = false, stopEarly = true, onStep } = {}) {
   const sim = Engine.create(params);
   sim.film = film;
   while (!sim.done) {
     sim.step();
     if (onStep) onStep(sim);
-    if (stopOnEscape && sim.escaped) break;
+    // Outcomes latch. Escape stops at once; an inelastic event runs one more orbit period
+    // so the survivor's circulation (merger vs straining-out) is measured after it settles.
+    if (stopEarly && sim.escaped) break;
+    if (stopEarly && sim.decided && sim.t > sim.tDecided + sim.torb) break;
   }
   return { params: sim.P, torb: sim.torb, nu: sim.nu, steps: sim.steps, ...sim.classify(), hist: sim.hist };
 }

@@ -6,12 +6,22 @@ import path from 'node:path';
 import { loadEngine, ROOT } from './harness.mjs';
 
 export const PRESETS = {
-  orbit:   { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 0, Re: 20000, orbits: 2 },
+  orbit:   { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 0, Re: 20000, orbits: 1 },
   merger:  { ratio: 1, d0: 0.9, a1: 0.28, a2: 0.28, shear: 0, Re: 10000, orbits: 3 },
-  strain:  { ratio: 0.35, d0: 0.9, a1: 0.3, a2: 0.3, shear: 0, Re: 10000, orbits: 2 },
+  strain:  { ratio: 0.2, d0: 1.2, a1: 0.28, a2: 0.28, shear: 0, Re: 10000, orbits: 1.2 },
   escape:  { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 4, Re: 20000, orbits: 0.6 },
+  // Same as orbit but with no fine film texture: how much does texture matter to the pipeline?
+  orbit_plain: { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 0, Re: 20000, orbits: 1, texture: 0 },
+  // Orbit family for equation discovery: same vortices, different separations, 0.4 orbit each.
+  fam_12:  { ratio: 1, d0: 1.2, a1: 0.22, a2: 0.22, shear: 0, Re: 20000, orbits: 0.4 },
+  fam_15:  { ratio: 1, d0: 1.5, a1: 0.22, a2: 0.22, shear: 0, Re: 20000, orbits: 0.4 },
+  fam_18:  { ratio: 1, d0: 1.8, a1: 0.22, a2: 0.22, shear: 0, Re: 20000, orbits: 0.4 },
+  fam_21:  { ratio: 1, d0: 2.1, a1: 0.22, a2: 0.22, shear: 0, Re: 20000, orbits: 0.4 },
 };
-const FRAMES_PER_ORBIT = 48;
+// Frame interval: 48 per orbit, but never more than 0.02 time units, so the fastest film near a
+// core moves only a few pixels per frame. (Lesson: a camera that is too slow for the cores gives
+// optical flow nothing to work with. In the rig, pick the frame rate the same way.)
+const FRAMES_PER_ORBIT = 48, DT_FRAME_MAX = 0.02;
 
 function writePPM(file, rgb, R) {
   const head = Buffer.from(`P6\n${R} ${R}\n255\n`, 'ascii');
@@ -22,7 +32,7 @@ export function record(Engine, name, params) {
   const dir = path.join(ROOT, 'experiments', 'data', name);
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const sim = Engine.create(params); sim.film = true;
-  const dtf = sim.torb / FRAMES_PER_ORBIT; let next = 0, f = 0; const times = [];
+  const dtf = Math.min(sim.torb / FRAMES_PER_ORBIT, DT_FRAME_MAX); let next = 0, f = 0; const times = [];
   const snap = () => {
     writePPM(path.join(dir, `frame_${String(f).padStart(4, '0')}.ppm`), sim.render(false), sim.R);
     const F = sim.fields(), buf = new Float32Array(3 * F.N * F.N);
