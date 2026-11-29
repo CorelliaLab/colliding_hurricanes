@@ -46,7 +46,7 @@ Requirements: Node 18+, Python 3.10+ with numpy and matplotlib, and optionally f
 - Idea, direction and review: **Von Simmons** (independent researcher; contact via [issues](https://github.com/CorelliaLab/colliding_hurricanes/issues)). The idea began as a proposal for a student research group in March 2026.
 - Implementation (simulation, pipeline, experiments, hardware design, paper drafting, site): **Claude Opus 5.5 (Anthropic)**, working as an AI collaborator at medium reasoning effort.
 - Released November 28, 2026.
-- Format: the Open Perspective template ([`PERSPECTIVE_TEMPLATE.md`](PERSPECTIVE_TEMPLATE.md), copied from [Slugbot](https://github.com/CorelliaLab/slugbot) at commit 647abf1).
+- Format: the Open Perspective template ([`PERSPECTIVE_TEMPLATE.md`](PERSPECTIVE_TEMPLATE.md), copied from [Slugbot](https://github.com/CorelliaLab/slugbot) at commit 920ee53).
 
 ## License
 
