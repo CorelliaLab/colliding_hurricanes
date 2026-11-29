@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colliding Hurricanes v1: two vortices on a film</title>
+<style>
+:root{--bg:#f6f3ee;--ink:#2b3440;--mute:#6b7480;--card:#fffdf9;--line:#e2ddd4;--acc:#2e8f88;--acc2:#b5653b}
+@media (prefers-color-scheme:dark){:root{--bg:#171a1e;--ink:#e6e8ea;--mute:#9aa3ad;--card:#20242a;--line:#323840;--acc:#5cc2b9;--acc2:#e08d5f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px 4px}
+h1{font:600 19px/1.2 Georgia,serif;margin:0}
+header p{margin:4px 0 0;color:var(--mute);font-size:13.5px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:12px 16px 20px;max-width:1200px}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:520px){.views{grid-template-columns:1fr}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px}
+figcaption{font-size:12.5px;color:var(--mute);margin-top:4px}
+canvas{width:100%;aspect-ratio:1;display:block;border-radius:6px;background:#000;image-rendering:auto}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.row{margin:8px 0}
+.row label{display:flex;justify-content:space-between;font-size:13px}
+.row label b{font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+button{font:inherit;font-size:13px;padding:5px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.status{font-size:13px;margin-top:10px;border-top:1px solid var(--line);padding-top:8px;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--acc2);color:#fff;font-weight:600}
+.note{font-size:12px;color:var(--mute)}
+select{font:inherit;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>Colliding Hurricanes v1: two vortices on a soap film</h1>
+<p>A low-resolution 2D Navier–Stokes toy (doubly periodic, pseudo-spectral). Left: a spoofed camera view of the film, colored by thin-film interference. Right: vorticity and the tracked vortex cores. This is a toy model, not a bubble.</p>
+</header>
+<main>
+<section>
+<div class="views">
+<figure><canvas id="bubble" width="384" height="384"></canvas><figcaption>Spoofed camera frame (film thickness → interference color)</figcaption></figure>
+<figure><canvas id="vort" width="384" height="384"></canvas><figcaption>Vorticity ω (red +, blue −), core tracks</figcaption></figure>
+</div>
+</section>
+<aside class="panel">
+<div class="btns" id="presets"></div>
+<div id="sliders"></div>
+<div class="row"><label>Grid <select id="grid"><option>32</option><option selected>64</option><option>128</option></select></label></div>
+<div class="row"><label><span><input type="checkbox" id="spoof" checked> camera noise &amp; glare</span></label></div>
+<div class="btns"><button id="play" class="on">Pause</button><button id="reset">Reset</button></div>
+<div class="status" id="status"></div>
+<p class="note">Units: domain is 2π wide. Γ is circulation, a is core radius, d₀ is starting separation. Shear is the background dU/dy at the pair (positive means its vorticity opposes the vortices). Re = Γ₁/ν.</p>
+</aside>
+</main>
+
+<!-- ENGINE: pure, no DOM. The experiment harness runs exactly this block. -->
+<script id="engine">
+const Engine = (() => {
+'use strict';
+const TAU = 2 * Math.PI;
+// Default parameters. Every name here appears in the paper's parameter table.
+const DEFAULTS = {
+  N: 64,        // spectral grid (N x N)
+  R: 192,       // render resolution for spoofed frames
+  G1: 20,       // circulation of vortex 1
+  ratio: 1,     // G2 / G1
+  a1: 0.25,     // core radius of vortex 1 (Gaussian, w ~ exp(-r^2/a^2))
+  a2: 0.25,     // core radius of vortex 2
+  d0: 1.2,      // initial separation
+  shear: 0,     // background dU/dy at the pair centre
+  Re: 10000,    // G1 / nu
+  orbits: 5,    // horizon, in initial point-vortex orbit periods
+  cfl: 0.8,     // CFL number (RK4)
+  dtmax: 0.02,  // max time step
+  track: 4,     // track cores every `track` steps
+  seed: 1,      // seeds film pattern and camera noise
+  spoof: 1,     // camera noise, vignette and glare on rendered frames
+};
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function makeFFT(n) {
+  const bits = Math.round(Math.log2(n)), rev = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { let r = 0, x = i; for (let b = 0; b < bits; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+  const C = new Float64Array(n / 2), S = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) { C[i] = Math.cos(TAU * i / n); S[i] = Math.sin(TAU * i / n); }
+  function fft1(re, im, inv) {
+    for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    const sg = inv ? -1 : 1;
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
+        const a = i + j, b = a + half, c = C[k], s = sg * S[k];
+        const tr = re[b] * c + im[b] * s, ti = im[b] * c - re[b] * s;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+  }
+  const tr = new Float64Array(n), ti = new Float64Array(n);
+  return function fft2(re, im, inv) {
+    for (let r = 0; r < n; r++) fft1(re.subarray(r * n, r * n + n), im.subarray(r * n, r * n + n), inv);
+    for (let c = 0; c < n; c++) {
+      for (let r = 0; r < n; r++) { tr[r] = re[r * n + c]; ti[r] = im[r * n + c]; }
+      fft1(tr, ti, inv);
+      for (let r = 0; r < n; r++) { re[r * n + c] = tr[r]; im[r * n + c] = ti[r]; }
+    }
+    if (inv) { const s = 1 / (n * n); for (let i = 0; i < n * n; i++) { re[i] *= s; im[i] *= s; } }
+  };
+}
+
+// Thin-film interference colour lookup: thickness (nm) -> sRGB.
+// Two-beam reflectance sin^2(2 pi n h / lambda), CIE 1931 fit of Wyman, Sloan & Shirley (2013).
+const FILM_N = 1.33, LUT_MAX = 1600;
+const LUT = (() => {
+  const g = (l, m, s1, s2) => { const s = l < m ? s1 : s2, z = (l - m) / s; return Math.exp(-0.5 * z * z); };
+  const xb = l => 1.056 * g(l, 599.8, 37.9, 31.0) + 0.362 * g(l, 442.0, 16.0, 26.7) - 0.065 * g(l, 501.1, 20.4, 26.2);
+  const yb = l => 0.821 * g(l, 568.8, 46.9, 40.5) + 0.286 * g(l, 530.9, 16.3, 31.1);
+  const zb = l => 1.217 * g(l, 437.0, 11.8, 36.0) + 0.681 * g(l, 459.0, 26.0, 13.8);
+  let Yw = 0; for (let l = 380; l <= 780; l += 5) Yw += yb(l);
+  const gam = c => { c = Math.max(0, Math.min(1, c)); return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; };
+  const lut = new Uint8Array((LUT_MAX + 1) * 3), gain = 1.2;
+  for (let h = 0; h <= LUT_MAX; h++) {
+    let X = 0, Y = 0, Z = 0;
+    for (let l = 380; l <= 780; l += 5) { const s = Math.sin(TAU * FILM_N * h / l), R = s * s; X += R * xb(l); Y += R * yb(l); Z += R * zb(l); }
+    X *= gain / Yw; Y *= gain / Yw; Z *= gain / Yw;
+    const r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z, gg = -0.9689 * X + 1.8758 * Y + 0.0415 * Z, b = 0.0557 * X - 0.2040 * Y + 1.0570 * Z;
+    lut[3 * h] = 255 * gam(r); lut[3 * h + 1] = 255 * gam(gg); lut[3 * h + 2] = 255 * gam(b);
+  }
+  return lut;
+})();
+
+function create(params) {
+  const P = Object.assign({}, DEFAULTS, params || {});
+  const N = P.N, NN = N * N, L = TAU, dx = L / N, R = P.R, RR = R * R, dr = L / R;
+  const fft2 = makeFFT(N);
+  const nu = P.G1 / P.Re, G2 = P.G1 * P.ratio, Gtot = P.G1 + G2;
+  const torb = 4 * Math.PI * Math.PI * P.d0 * P.d0 / Math.abs(Gtot || 1e-9); // point-vortex orbit period
+  const tEnd = P.orbits * torb;
+  const sg = Math.sign(P.G1) || 1;
+
+  // Wavenumbers, derivative operators (Nyquist zeroed), Hou-Li exponential filter.
+  const KX = new Float64Array(NN), KY = new Float64Array(NN), K2 = new Float64Array(NN), FILT = new Float64Array(NN);
+  const kmax = N / 2, hl = k => Math.exp(-36 * Math.pow(Math.abs(k) / kmax, 36));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i, kx = i <= N / 2 ? i : i - N, ky = j <= N / 2 ? j : j - N;
+    KX[k] = i === N / 2 ? 0 : kx; KY[k] = j === N / 2 ? 0 : ky; K2[k] = kx * kx + ky * ky; FILT[k] = hl(kx) * hl(ky);
+  }
+  // Background steering shear: U(y) = -shear * sin(y), so dU/dy = shear at y = pi.
+  // Its vorticity w_bg = shear * cos(y) is held steady by the forcing nu * w_bg (exact Kolmogorov balance).
+  const WBG = new Float64Array(NN);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) WBG[j * N + i] = P.shear * Math.cos(j * dx);
+
+  // Initial condition: two Gaussian vortices about the centre of vorticity at (pi, pi), plus periodic images.
+  const cx = Math.PI, cy = Math.PI;
+  const x1 = cx - P.d0 * G2 / (Gtot || 1), x2 = cx + P.d0 * P.G1 / (Gtot || 1);
+  const Wr = new Float64Array(NN), Wi = new Float64Array(NN);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = i * dx, y = j * dx; let w = WBG[j * N + i];
+    for (let ix = -1; ix <= 1; ix++) for (let iy = -1; iy <= 1; iy++) {
+      const yy = y - cy + iy * L, ra = (x - x1 + ix * L) ** 2 + yy * yy, rb = (x - x2 + ix * L) ** 2 + yy * yy;
+      w += P.G1 / (Math.PI * P.a1 * P.a1) * Math.exp(-ra / (P.a1 * P.a1)) + G2 / (Math.PI * P.a2 * P.a2) * Math.exp(-rb / (P.a2 * P.a2));
+    }
+    Wr[j * N + i] = w;
+  }
+  fft2(Wr, Wi, false); Wr[0] = 0; Wi[0] = 0; // periodic box: zero-mean vorticity
+
+  // Work arrays.
+  const ur = new Float64Array(NN), ui = new Float64Array(NN), vr = new Float64Array(NN), vi = new Float64Array(NN);
+  const xr = new Float64Array(NN), xi = new Float64Array(NN), yr = new Float64Array(NN), yi = new Float64Array(NN);
+    const W1r = new Float64Array(NN), W1i = new Float64Array(NN);
+  const U = new Float64Array(NN), V = new Float64Array(NN);
+  let umax = 1;
+
+  // Nonlinear term in spectral space: -FFT(u w_x + v w_y) + nu * w_bg.
+  // u = d psi/dy, v = -d psi/dx, w = -lap psi.
+  function nl(wr, wi, or, oi, keep) {
+    for (let k = 0; k < NN; k++) {
+      const p = K2[k] > 0 ? 1 / K2[k] : 0, a = wr[k], b = wi[k];
+      ur[k] = -KY[k] * p * b; ui[k] = KY[k] * p * a;
+      vr[k] = KX[k] * p * b;  vi[k] = -KX[k] * p * a;
+      xr[k] = -KX[k] * b;     xi[k] = KX[k] * a;
+      yr[k] = -KY[k] * b;     yi[k] = KY[k] * a;
+    }
+    fft2(ur, ui, true); fft2(vr, vi, true); fft2(xr, xi, true); fft2(yr, yi, true);
+    let m = 1e-9;
+    for (let k = 0; k < NN; k++) {
+      or[k] = -(ur[k] * xr[k] + vr[k] * yr[k]) + nu * WBG[k]; oi[k] = 0;
+      const s = Math.abs(ur[k]) + Math.abs(vr[k]); if (s > m) m = s;
+    }
+    if (keep) { U.set(ur); V.set(vr); umax = m; }
+    fft2(or, oi, false);
+  }
+
+  // Film thickness: a backward flow map at render resolution, h(x,t) = h0(X0(x,t)).
+  const rnd = mulberry32(P.seed * 9973 + 7);
+  const ph = [0, 0, 0, 0, 0].map(() => TAU * rnd());
+  const h0 = (X, Y) => 400 + 190 * Math.cos(Y + 0.3 * Math.sin(X + ph[0])) + 55 * Math.sin(2 * X + 1.3 * Math.cos(3 * Y + ph[1]))
+    + 30 * Math.sin(4 * Y + 2 * Math.sin(3 * X + ph[2])) + 14 * Math.sin(7 * X + 5 * Y + ph[3]) + 7 * Math.sin(11 * X - 9 * Y + ph[4]);
+  const DX = new Float32Array(RR), DY = new Float32Array(RR), TX = new Float32Array(RR), TY = new Float32Array(RR);
+  const mod = (a, m) => ((a % m) + m) % m;
+  function bil(F, n, h, x, y) { // periodic bilinear interpolation of F (n x n, spacing h)
+    const gx = mod(x / h, n), gy = mod(y / h, n), i0 = Math.floor(gx), j0 = Math.floor(gy), fx = gx - i0, fy = gy - j0;
+    const i1 = (i0 + 1) % n, j1 = (j0 + 1) % n;
+    return (F[j0 * n + i0] * (1 - fx) + F[j0 * n + i1] * fx) * (1 - fy) + (F[j1 * n + i0] * (1 - fx) + F[j1 * n + i1] * fx) * fy;
+  }
+  function advectMap(dt) {
+    for (let q = 0; q < R; q++) for (let p = 0; p < R; p++) {
+      const k = q * R + p, x = (p + 0.5) * dr, y = (q + 0.5) * dr;
+      // midpoint departure point
+      const u0 = bil(U, N, dx, x, y), v0 = bil(V, N, dx, x, y);
+      const xm = x - 0.5 * dt * u0, ym = y - 0.5 * dt * v0;
+      const xd = x - dt * bil(U, N, dx, xm, ym), yd = y - dt * bil(V, N, dx, xm, ym);
+      TX[k] = xd - x + bil(DX, R, dr, xd - 0.5 * dr, yd - 0.5 * dr);
+      TY[k] = yd - y + bil(DY, R, dr, xd - 0.5 * dr, yd - 0.5 * dr);
+    }
+    DX.set(TX); DY.set(TY);
+  }
+
+  // Core tracking.
+  const hist = [];
+  let A = null, B = null, escaped = false, frame = 0, closeSince = -1, merged = false, tDecided = -1;
+  const wphys = new Float64Array(NN), wtmp = new Float64Array(NN);
+  function vortField() { wphys.set(Wr); wtmp.set(Wi); fft2(wphys, wtmp, true); for (let k = 0; k < NN; k++) wphys[k] -= WBG[k]; return wphys; }
+  const pdist = (a, b) => { let d = a - b; d -= L * Math.round(d / L); return d; };
+  function findCores() {
+    const w = vortField(); let gmax = 0;
+    for (let k = 0; k < NN; k++) if (sg * w[k] > gmax) gmax = sg * w[k];
+    const thr = 0.2 * gmax, pk = [];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const v = sg * w[j * N + i]; if (v < thr) continue; let ok = true;
+      for (let dj = -1; dj <= 1 && ok; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue; const o = sg * w[((j + dj + N) % N) * N + (i + di + N) % N];
+        if (o > v || (o === v && (dj < 0 || (dj === 0 && di < 0)))) { ok = false; break; }
+      }
+      if (ok) pk.push({ i, j, v });
+    }
+    pk.sort((p, q) => q.v - p.v);
+    const cores = pk.slice(0, 4).map(c => { // sub-grid centroid from the upper half of the peak
+      let sw = 0, sx = 0, sy = 0;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const v = sg * w[((c.j + dj + N) % N) * N + (c.i + di + N) % N] - 0.5 * c.v; if (v <= 0) continue;
+        sw += v; sx += v * di; sy += v * dj;
+      }
+      return { x: (c.i + sx / sw) * dx, y: (c.j + sy / sw) * dx, w: sg * c.v, G: 0 };
+    });
+    if (cores.length) { // core circulation: positive vorticity within rc of its nearest core (filaments excluded)
+      const am = Math.max(P.a1, P.a2), rc2 = 4 * (am * am + 4 * nu * sim.t);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const v = sg * w[j * N + i]; if (v <= 0) continue;
+        let best = 0, bd = 1e9;
+        cores.forEach((c, n) => { const d = pdist(i * dx, c.x) ** 2 + pdist(j * dx, c.y) ** 2; if (d < bd) { bd = d; best = n; } });
+        if (bd < rc2) cores[best].G += sg * v * dx * dx;
+      }
+    }
+    return cores;
+  }
+  function track() {
+    const cs = findCores();
+    const unwrap = (c, ref) => ({ ...c, x: ref.x + pdist(c.x, ref.x), y: ref.y + pdist(c.y, ref.y) });
+    if (!A) { A = { x: x1, y: cy }; B = { x: x2, y: cy }; }
+    let a, b, n = cs.filter(c => c.w > 0.2 * (cs[0] ? cs[0].w : 0)).length;
+    if (cs.length >= 2) {
+      const c0 = unwrap(cs[0], A), c1 = unwrap(cs[1], B), c0b = unwrap(cs[0], B), c1a = unwrap(cs[1], A);
+      const s1 = (c0.x - A.x) ** 2 + (c0.y - A.y) ** 2 + (c1.x - B.x) ** 2 + (c1.y - B.y) ** 2;
+      const s2 = (c1a.x - A.x) ** 2 + (c1a.y - A.y) ** 2 + (c0b.x - B.x) ** 2 + (c0b.y - B.y) ** 2;
+      if (s1 <= s2) { a = c0; b = c1; } else { a = c1a; b = c0b; }
+    } else if (cs.length === 1) { a = unwrap(cs[0], A); b = unwrap(cs[0], B); n = 1; }
+    else { a = { ...A, w: 0, G: 0 }; b = { ...B, w: 0, G: 0 }; n = 0; }
+    A = a; B = b;
+    const ddx = pdist(b.x, a.x), ddy = pdist(b.y, a.y), d = Math.hypot(ddx, ddy);
+    let th = Math.atan2(ddy, ddx);
+    if (hist.length) { const pth = hist[hist.length - 1].th; th = pth + pdist(th, pth); }
+    const e = { t: sim.t, n, xA: a.x, yA: a.y, xB: b.x, yB: b.y, wA: a.w, wB: b.w, GA: a.G, GB: b.G, d: n >= 2 ? d : 0, th };
+    if (!merged && !escaped && n >= 2 && d > 1.5 * P.d0) { escaped = true; tDecided = sim.t; }
+    // Inelastic event: one core, or cores closer than 0.3 d0, for half an orbit period.
+    if (n < 2 || d < 0.3 * P.d0) { if (closeSince < 0) closeSince = sim.t; if (!merged && !escaped && sim.t - closeSince >= 0.5 * torb) { merged = true; tDecided = closeSince; } }
+    else closeSince = -1;
+    hist.push(e); return e;
+  }
+
+  function classify() {
+    const last = hist[hist.length - 1]; if (!last) return { outcome: 'none' };
+    // Merger vs straining-out (after Dritschel & Waugh 1992): did the survivor absorb at least
+    // half of the weaker vortex's core circulation? Uses measured core circulations at t = 0.
+    const h0 = hist[0], Gb = Math.max(h0.GA, h0.GB), Gs = Math.min(h0.GA, h0.GB);
+    const gamma = (Math.max(last.GA, last.GB) - Gb) / (Gs || 1e-9);
+    const turned = Math.abs(last.th - hist[0].th) / TAU;
+    let outcome;
+    if (escaped) outcome = 'escape';
+    else if (merged) outcome = gamma >= 0.5 ? 'merger' : 'straining-out';
+    else outcome = 'orbit';
+    return { outcome, turned, gamma, dEnd: last.d, tEnd: last.t, tDecided, Gsurv: Math.max(last.GA, last.GB) };
+  }
+
+  // Integrating-factor RK4 (viscosity exact, advection explicit). RK4 because RK2 is
+  // weakly unstable for pure advection; that is the first thing that broke in v1.
+  const Ar = new Float64Array(NN), Ai = new Float64Array(NN), Br = new Float64Array(NN), Bi = new Float64Array(NN);
+  const Cr = new Float64Array(NN), Ci = new Float64Array(NN), Dr = new Float64Array(NN), Di = new Float64Array(NN);
+  const E1 = new Float64Array(NN), E2 = new Float64Array(NN);
+  function step() {
+    nl(Wr, Wi, Ar, Ai, true);
+    const wm = Math.abs(P.G1) / (Math.PI * P.a1 * P.a1);
+    const dt = Math.min(P.dtmax, P.cfl * dx / umax, 1.0 / (wm || 1));
+    for (let k = 0; k < NN; k++) { E2[k] = Math.exp(-0.5 * nu * K2[k] * dt); E1[k] = E2[k] * E2[k]; }
+    for (let k = 0; k < NN; k++) { W1r[k] = E2[k] * (Wr[k] + 0.5 * dt * Ar[k]); W1i[k] = E2[k] * (Wi[k] + 0.5 * dt * Ai[k]); }
+    nl(W1r, W1i, Br, Bi, false);
+    for (let k = 0; k < NN; k++) { W1r[k] = E2[k] * Wr[k] + 0.5 * dt * Br[k]; W1i[k] = E2[k] * Wi[k] + 0.5 * dt * Bi[k]; }
+    nl(W1r, W1i, Cr, Ci, false);
+    for (let k = 0; k < NN; k++) { W1r[k] = E1[k] * Wr[k] + dt * E2[k] * Cr[k]; W1i[k] = E1[k] * Wi[k] + dt * E2[k] * Ci[k]; }
+    nl(W1r, W1i, Dr, Di, false);
+    for (let k = 0; k < NN; k++) {
+      Wr[k] = (E1[k] * Wr[k] + dt / 6 * (E1[k] * Ar[k] + 2 * E2[k] * (Br[k] + Cr[k]) + Dr[k])) * FILT[k];
+      Wi[k] = (E1[k] * Wi[k] + dt / 6 * (E1[k] * Ai[k] + 2 * E2[k] * (Bi[k] + Ci[k]) + Di[k])) * FILT[k];
+    }
+    Wr[0] = 0; Wi[0] = 0;
+    if (sim.film) advectMap(dt);
+    sim.t += dt; sim.steps++;
+    if (sim.steps % P.track === 0) track();
+    return dt;
+  }
+
+  // Physical fields at the current time (copies): vorticity (incl. background), velocity.
+  function fields() {
+    const a = Wr.slice(), b = Wi.slice(), w = new Float64Array(NN);
+    const u = new Float64Array(NN), v = new Float64Array(NN), uim = new Float64Array(NN), vim = new Float64Array(NN);
+    for (let k = 0; k < NN; k++) { const p = K2[k] > 0 ? 1 / K2[k] : 0; u[k] = -KY[k] * p * b[k]; uim[k] = KY[k] * p * a[k]; v[k] = KX[k] * p * b[k]; vim[k] = -KX[k] * p * a[k]; }
+    fft2(a, b, true); fft2(u, uim, true); fft2(v, vim, true); w.set(a);
+    return { w, u, v, N, dx, t: sim.t };
+  }
+
+  // Spoofed camera frame: RGB (or RGBA) bytes at R x R. Deterministic given seed and frame count.
+  function render(rgba) {
+    const ch = rgba ? 4 : 3, out = new Uint8ClampedArray(RR * ch);
+    const nr = mulberry32(P.seed * 7919 + (frame++) * 104729);
+    const gauss = () => { const u = Math.max(1e-12, nr()), v = nr(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
+    for (let q = 0; q < R; q++) for (let p = 0; p < R; p++) {
+      const k = q * R + p, X = (p + 0.5) * dr + DX[k], Y = (q + 0.5) * dr + DY[k];
+      let h = Math.round(h0(X, Y)); h = h < 0 ? 0 : h > LUT_MAX ? LUT_MAX : h;
+      let r = LUT[3 * h], g = LUT[3 * h + 1], b = LUT[3 * h + 2];
+      if (P.spoof) {
+        const ex = (p - R / 2) / (R / 2), ey = (q - R / 2) / (R / 2), vig = 1 - 0.3 * (ex * ex + ey * ey);
+        const gl = 70 * Math.exp(-(((p - 0.68 * R) / (0.09 * R)) ** 2 + ((q - 0.28 * R) / (0.05 * R)) ** 2));
+        r = r * vig + gl + 4 * gauss(); g = g * vig + gl + 4 * gauss(); b = b * vig + gl + 4 * gauss();
+      }
+      out[ch * k] = r; out[ch * k + 1] = g; out[ch * k + 2] = b; if (rgba) out[ch * k + 3] = 255;
+    }
+    return out;
+  }
+
+  const sim = { P, N, R, dx, dr, nu, torb, tEnd, t: 0, steps: 0, film: true, step, fields, render, classify, hist, track,
+    get done() { return sim.t >= tEnd; }, get escaped() { return escaped; }, get decided() { return escaped || merged; }, filmThickness(p, q) { const k = q * R + p; return h0((p + 0.5) * dr + DX[k], (q + 0.5) * dr + DY[k]); } };
+  track();
+  return sim;
+}
+
+return { DEFAULTS, create, LUT, FILM_N };
+})();
+if (typeof globalThis !== 'undefined') globalThis.Engine = Engine;
+</script>
+
+<!-- UI -->
+<script>
+(() => {
+const SL = [
+  ['ratio', 'Strength ratio Γ₂/Γ₁', 0.1, 1, 0.05],
+  ['d0', 'Separation d₀', 0.5, 2.5, 0.05],
+  ['a1', 'Core radius a₁', 0.15, 0.6, 0.01],
+  ['a2', 'Core radius a₂', 0.15, 0.6, 0.01],
+  ['shear', 'Background shear dU/dy', -6, 6, 0.25],
+  ['Re', 'Reynolds number Γ₁/ν', 1000, 40000, 500],
+  ['speed', 'Steps per frame', 1, 12, 1],
+];
+const PRESETS = {
+  Orbit: { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 0, Re: 20000 },
+  Merger: { ratio: 1, d0: 0.9, a1: 0.28, a2: 0.28, shear: 0, Re: 10000 },
+  'Straining out': { ratio: 0.35, d0: 0.9, a1: 0.3, a2: 0.3, shear: 0, Re: 10000 },
+  Escape: { ratio: 1, d0: 1.6, a1: 0.25, a2: 0.25, shear: 4, Re: 20000 },
+};
+const st = Object.assign({}, Engine.DEFAULTS, PRESETS.Orbit, { speed: 3 });
+const $ = id => document.getElementById(id);
+const box = $('sliders');
+SL.forEach(([k, lab, mn, mx, s]) => {
+  const d = document.createElement('div'); d.className = 'row';
+  d.innerHTML = `<label>${lab}<b id="v_${k}"></b></label><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${s}">`;
+  box.appendChild(d);
+  const inp = d.querySelector('input'); inp.value = st[k]; $('v_' + k).textContent = st[k];
+  inp.addEventListener('input', () => { st[k] = +inp.value; $('v_' + k).textContent = inp.value; if (k !== 'speed') reset(); });
+});
+Object.keys(PRESETS).forEach(name => {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { Object.assign(st, PRESETS[name]); SL.forEach(([k]) => { $('s_' + k).value = st[k]; $('v_' + k).textContent = st[k]; }); reset(); };
+  $('presets').appendChild(b);
+});
+$('grid').onchange = () => { st.N = +$('grid').value; reset(); };
+$('spoof').onchange = () => { st.spoof = $('spoof').checked ? 1 : 0; sim.P.spoof = st.spoof; };
+let running = true;
+$('play').onclick = () => { running = !running; $('play').textContent = running ? 'Pause' : 'Play'; $('play').classList.toggle('on', running); };
+$('reset').onclick = () => reset();
+
+const cb = $('bubble'), cv = $('vort'), gb = cb.getContext('2d'), gv = cv.getContext('2d');
+const off = document.createElement('canvas'), go = off.getContext('2d');
+const offv = document.createElement('canvas'), gov = offv.getContext('2d');
+let sim;
+function reset() { sim = Engine.create(st); off.width = off.height = sim.R; offv.width = offv.height = sim.N; }
+reset();
+
+function drawBubble() {
+  const img = go.createImageData(sim.R, sim.R); img.data.set(sim.render(true)); go.putImageData(img, 0, 0);
+  gb.imageSmoothingEnabled = true; gb.drawImage(off, 0, 0, cb.width, cb.height);
+}
+function drawVort() {
+  const f = sim.fields(), N = f.N, img = gov.createImageData(N, N); let m = 1e-9;
+  for (let k = 0; k < N * N; k++) m = Math.max(m, Math.abs(f.w[k]));
+  for (let k = 0; k < N * N; k++) {
+    const z = f.w[k] / m, a = Math.min(1, Math.abs(z)) ** 0.6;
+    const c = z > 0 ? [246 - 60 * a, 243 - 170 * a, 238 - 190 * a] : [246 - 200 * a, 243 - 120 * a, 238 - 40 * a];
+    img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255;
+  }
+  gov.putImageData(img, 0, 0); gv.imageSmoothingEnabled = true; gv.drawImage(offv, 0, 0, cv.width, cv.height);
+  const s = cv.width / (2 * Math.PI), H = sim.hist, mod = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  [['xA', 'yA', '#1f2933'], ['xB', 'yB', '#7a3e1d']].forEach(([kx, ky, col]) => {
+    gv.fillStyle = col;
+    for (let i = Math.max(0, H.length - 400); i < H.length; i++) { gv.globalAlpha = 0.25 + 0.75 * (i - H.length + 400) / 400; gv.fillRect(mod(H[i][kx]) * s - 1, mod(H[i][ky]) * s - 1, 2, 2); }
+  });
+  gv.globalAlpha = 1;
+}
+function status() {
+  const c = sim.classify(), h = sim.hist[sim.hist.length - 1];
+  $('status').innerHTML = `t = ${sim.t.toFixed(2)} (${(sim.t / sim.torb).toFixed(2)} orbit periods of ${sim.P.orbits})<br>` +
+    `cores: ${h.n} · separation d = ${h.d.toFixed(2)} · turned ${c.turned.toFixed(2)} turns<br>` +
+    `${sim.done ? 'Outcome' : 'Outcome so far'}: <span class="badge">${c.outcome}</span>`;
+}
+function loop() {
+  if (running && !sim.done) for (let i = 0; i < st.speed; i++) sim.step();
+  drawBubble(); drawVort(); status();
+  requestAnimationFrame(loop);
+}
+loop();
+})();
+</script>
+</body>
+</html>
