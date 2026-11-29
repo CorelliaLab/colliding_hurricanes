@@ -1,6 +1,7 @@
 """Render media/colliding-hurricanes.mp4 from the recorded runs (no screen recording).
 
     node experiments/record.mjs && python3 experiments/run_pipeline.py && python3 experiments/make_video.py
+    python3 experiments/make_video.py --gifs-only     # re-cut media/gifs/ from the existing video
 
 1280x720, 30 fps, H.264, +faststart. Needs ffmpeg.
 """
@@ -209,6 +210,9 @@ def rule_segment(wr, num=8):
         f.text(0.67, 0.8, "\n".join(text), fontsize=14, color=INK, va="top", linespacing=1.4)
         caption(f, num, "The rule: when shear beats spin, they escape", "Simulation results. On a real bubble the 0.4 is a hypothesis to test.")
         wr.add(f, 1)
+
+
+def summary_card(wr):
     card(wr, "Each outcome is one ratio crossing a threshold",
          "core size ÷ separation above ~0.2  →  merge\n"
          "weak ÷ strong vortex small  →  the weak one is torn apart\n"
@@ -216,19 +220,54 @@ def rule_segment(wr, num=8):
          "(measured in the simulation; a real bubble will test them)", secs=6)
 
 
+# One looping GIF per numbered segment (no title cards), cut by time from the finished video as the
+# Open Perspective template asks: 640 px wide, 15 fps, 96-colour palette, bayer dither, each under ~20 s.
+# Segment times are written to experiments/video_segments.json at render time.
+SEG_FILE = ROOT / "experiments" / "video_segments.json"
+GIFS = [("orbit", "1-far-apart-they-orbit"), ("merger", "2-close-together-they-merge"),
+        ("strain", "3-a-weak-vortex-is-torn-apart"), ("escape", "4-shear-pulls-them-apart"),
+        ("pipeline", "5-colours-to-flow"), ("numbers", "6-arrows-to-two-numbers"),
+        ("law", "7-closer-pairs-spin-faster"), ("rule", "8-shear-beats-spin")]
+GIF_MAX_S = 20
+
+
+def make_gifs(video):
+    import json
+    segs = json.loads(SEG_FILE.read_text())
+    gdir = ROOT / "media" / "gifs"
+    gdir.mkdir(parents=True, exist_ok=True)
+    for key, name in GIFS:
+        t0, t1 = segs[key]
+        speed = max(1.0, round((t1 - t0) / GIF_MAX_S + 0.49))  # 1x unless that would pass ~20 s
+        vf = (f"setpts=PTS/{speed},fps=15,scale=640:-1:flags=lanczos,split[a][b];"
+              "[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t0:.3f}", "-to", f"{t1:.3f}", "-i", str(video),
+                        "-filter_complex", vf, "-loop", "0", str(gdir / f"{name}.gif")], check=True)
+        g = gdir / f"{name}.gif"
+        print(f"wrote media/gifs/{name}.gif  {(t1 - t0) / speed:.1f} s at {speed:g}x  {g.stat().st_size / 1e6:.1f} MB")
+
+
 def main():
     out = ROOT / "media" / "colliding-hurricanes.mp4"
+    marks = {}
+
+    def mark(name, fn, *a, **k):
+        n0 = wr.n
+        fn(wr, *a, **k)
+        marks[name] = (n0 / FPS, wr.n / FPS)
+
     with tempfile.TemporaryDirectory() as d:
         wr = Writer(d)
         card(wr, "Emulating the Fujiwhara Effect", "Colliding vortices on a soap bubble: orbit, merge, tear apart, or escape")
-        segment(wr, "orbit", 1, "Far apart, they orbit (the Fujiwhara dance)")
-        segment(wr, "merger", 2, "Close together, they merge")
-        segment(wr, "strain", 3, "A weak vortex gets torn into a spiral arm", step=2)
-        segment(wr, "escape", 4, "A background shear pulls them apart")
-        pipeline_segment(wr)
-        numbers_segment(wr)
-        law_segment(wr)
-        rule_segment(wr)
+        mark("orbit", segment, "orbit", 1, "Far apart, they orbit (the Fujiwhara dance)")
+        mark("merger", segment, "merger", 2, "Close together, they merge")
+        mark("strain", segment, "strain", 3, "A weak vortex gets torn into a spiral arm", step=2)
+        mark("escape", segment, "escape", 4, "A background shear pulls them apart")
+        mark("pipeline", pipeline_segment)
+        mark("numbers", numbers_segment)
+        mark("law", law_segment)
+        mark("rule", rule_segment)
+        summary_card(wr)
         card(wr, "A $45 classroom rig, a phone, and open code",
              "Von Simmons · Claude Opus 5.5 (Anthropic), AI collaborator, medium reasoning effort\nNovember 28, 2026 · github.com/CorelliaLab/colliding_hurricanes", secs=4)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", f"{d}/f_%05d.png",
@@ -236,7 +275,12 @@ def main():
                         "-movflags", "+faststart", str(out)], check=True)
         shutil.copy(pathlib.Path(d) / "f_00120.png", ROOT / "media" / "poster.png")
     print("wrote", out, f"{out.stat().st_size / 1e6:.1f} MB")
-
+    import json
+    SEG_FILE.write_text(json.dumps({k: [round(a, 3), round(b, 3)] for k, (a, b) in marks.items()}, indent=1) + "\n")
+    make_gifs(out)
 
 if __name__ == "__main__":
-    main()
+    if "--gifs-only" in sys.argv:  # re-cut the GIFs from the existing video and segment times
+        make_gifs(ROOT / "media" / "colliding-hurricanes.mp4")
+    else:
+        main()

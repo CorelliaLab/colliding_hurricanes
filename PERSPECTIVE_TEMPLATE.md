@@ -36,7 +36,7 @@ A complete Open Perspective has seven parts. Each one is useful on its own.
 - [ ] **2. Experiments.** A headless harness that runs the *same code* as the demos, sweeps that produce numbers, and scripts that regenerate every figure.
 - [ ] **3. Short paper (6–10 pages).** Minimal, honest, readable in one sitting. It has a BibTeX file and a deterministic reference checker.
 - [ ] **4. Build starting point.** A design doc, BOM, diagrams and pin tables. Enough to order parts and start, not a finished product.
-- [ ] **5. Project page and video.** A clean one-page site and a video of about a minute rendered from the sims.
+- [ ] **5. Project page, video and GIFs.** A clean one-page site, a video of about a minute rendered from the sims, and one looping GIF per video segment for social posts and READMEs.
 - [ ] **6. Agent brief (`AGENTS.md`).** Written so the whole repo can be handed to an AI coding agent as its preprompt.
 - [ ] **7. Review guide (`HOW_TO_REVIEW.md`).** Optional advice that makes autonomous review easy: a claim-to-source map, review tracks, known soft spots and a reporting format.
 
@@ -57,7 +57,7 @@ A complete Open Perspective has seven parts. Each one is useful on its own.
 │   ├── harness.*           # loads the sims' own code headlessly, seeded RNG
 │   ├── run_sweeps.*        # writes results/*.json
 │   ├── plot.py             # results → paper/figures/*.png
-│   └── make_video.py       # recorded frames → media/<project>.mp4
+│   └── make_video.py       # recorded frames → media/<project>.mp4 (+ section GIFs)
 ├── paper/
 │   ├── <project>.tex
 │   ├── refs.bib
@@ -65,6 +65,7 @@ A complete Open Perspective has seven parts. Each one is useful on its own.
 │   └── figures/
 ├── hardware/               # DESIGN.md, bom.csv, img/
 ├── media/                  # video, poster frame
+│   ├── gifs/               # one GIF per video segment (no title cards)
 │   └── inspiration/        # original sketches/slides (PDF + slide images)
 ├── site/index.html         # project page
 └── .github/workflows/      # pages.yml (deploy), refs.yml (reference check)
@@ -188,6 +189,29 @@ The model is a clean, single-scroll project page in the style of Disney Research
   3. End card with credits and the URL
 - 1280×720, 30 fps, H.264, `-movflags +faststart`. Aim for under 10 MB so it can live in the repo and on Pages.
 
+## Section GIFs
+
+Cut one looping GIF per numbered video segment, **without the title or chapter cards**. GIFs autoplay where video doesn't: in READMEs, issue threads, slides, and as the media on each reply in a social thread (the full video goes on the main post).
+
+- **Cut from the finished video by time**, not by re-rendering, so the GIFs always match it. Record the segment start/end times next to the video script.
+- **Speed:** keep short segments at 1×. Speed long ones up (2× worked for a 36 s life cycle) so each GIF stays under about 20 s.
+- **Hold the last frame** for 2–3 s when the segment ends on something to read (a map, a result), so the loop doesn't snap away from it.
+- **Size:** 640 px wide, 15 fps, a 96-color palette. That kept Slugbot's three GIFs between 0.6 and 4.2 MB, well under X's 15 MB GIF limit.
+- **Name them by segment:** `media/gifs/1-<segment-title>.gif`, `2-…`, `3-…`.
+
+```bash
+# name, start, end (seconds in the video), speed-up factor
+gif() {
+  f="setpts=PTS/$4,fps=15,scale=640:-1:flags=lanczos"   # add ,tpad=stop_mode=clone:stop_duration=2.5 to hold the last frame
+  ffmpeg -v error -y -ss $2 -to $3 -i media/<project>.mp4 -vf "$f,palettegen=max_colors=96:stats_mode=diff" /tmp/pal.png
+  ffmpeg -v error -y -ss $2 -to $3 -i media/<project>.mp4 -i /tmp/pal.png \
+    -lavfi "$f [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 media/gifs/$1.gif
+}
+gif 1-touch-rules-make-a-slug 5.2 18.2 1
+```
+
+Check a first and last frame of each GIF before posting. A cut that starts on a fading chapter card is the most common mistake.
+
 ---
 
 ## `AGENTS.md`: the handoff brief
@@ -242,7 +266,7 @@ Optional advice, so a reviewing agent can follow it or ignore it. It should make
 | 4. Build doc | Architecture, BOM, diagrams | Pick the platform and constraints |
 | 5. Experiments | Harness, sweeps, figures | Pick the questions worth measuring |
 | 6. Paper | Draft, references, checker | Origin story, approve the claims |
-| 7. Package | Repo, site, video, `AGENTS.md`, CI | Names, affiliations, release |
+| 7. Package | Repo, site, video, section GIFs, `AGENTS.md`, CI | Names, affiliations, release |
 | 8. Inspirations | Origin slides, inspiring links, credit | Say what sparked it and how prominent each credit should be |
 | 9. Review guide | `HOW_TO_REVIEW.md` with claim and code maps | Decide what counts as a soft spot |
 
@@ -258,6 +282,7 @@ Optional advice, so a reviewing agent can follow it or ignore it. It should make
 - [ ] The release date (month, day, year) appears on the project page, in the paper's first-page footer and in the BibTeX; the page's code button and the paper footer link to the repo
 - [ ] Author footnotes give affiliation (or "Independent researcher") and point contact to the repo's issues page, and issues are enabled
 - [ ] The Pages deploy succeeded, and the site has been checked on a phone
+- [ ] One GIF per video segment exists, with no title cards, each under 15 MB and spot-checked at its first and last frames
 - [ ] `AGENTS.md` open questions match the paper
 - [ ] `HOW_TO_REVIEW.md` tables match the current figure, equation and section numbers
 - [ ] Inspirations are credited and clearly separated from the project's own work
